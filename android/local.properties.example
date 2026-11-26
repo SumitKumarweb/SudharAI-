@@ -1,0 +1,7 @@
+# Copy to local.properties and fill in. Never commit local.properties.
+sdk.dir=/path/to/Android/sdk
+GOOGLE_WEB_CLIENT_ID=1234567890-xxxx.apps.googleusercontent.com
+# true = offline demo with dummy SSC data; false = talk to the real backend
+DEMO_MODE=true
+DEBUG_BASE_URL=http://10.0.2.2:3000/
+RELEASE_BASE_URL=https://api.sudharai.com/

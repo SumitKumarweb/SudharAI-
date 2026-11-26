@@ -1,0 +1,44 @@
+:root {
+  --canvas: #F8FAFC; --card: #FFFFFF; --text: #0F172A; --muted: #475569; --border: #E2E8F0;
+  --primary: #4338CA; --primary-soft: #EEF2FF; --blue: #1D4ED8; --emerald: #0F766E; --emerald-soft: #CCFBF1;
+  --amber: #B45309; --amber-soft: #FEF3C7; --red: #B91C1C; --red-soft: #FEE2E2;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); background: var(--canvas); font-size: 14px; }
+a { color: var(--blue); }
+h1 { font-size: 22px; margin: 0 0 16px; } h2 { font-size: 16px; margin: 0 0 12px; }
+.shell { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+.side { background: var(--card); border-right: 1px solid var(--border); padding: 16px 12px; position: sticky; top: 0; height: 100vh; }
+.brand { font-weight: 800; color: var(--primary); padding: 4px 10px 16px; letter-spacing: .3px; }
+.nav a { display: flex; gap: 8px; padding: 9px 10px; border-radius: 8px; color: var(--text); text-decoration: none; margin-bottom: 2px; }
+.nav a.active, .nav a:hover { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+.top { display: flex; align-items: center; gap: 12px; padding: 12px 24px; background: var(--card); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 2; }
+.main { padding: 24px; max-width: 1200px; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.kpi .v { font-size: 26px; font-weight: 800; } .kpi .l { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }
+input, select, textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--text); width: 100%; }
+textarea { min-height: 90px; }
+label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; font-weight: 600; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.row > * { flex: 1; min-width: 140px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: #fff; color: var(--text); cursor: pointer; font-weight: 600; white-space: nowrap; flex: 0 0 auto; min-width: 0; }
+.btn.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+.btn.danger { background: var(--red-soft); color: var(--red); border-color: #fecaca; }
+.btn.ok { background: var(--emerald-soft); color: var(--emerald); border-color: #99f6e4; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.b-amber { background: var(--amber-soft); color: var(--amber); } .b-green { background: var(--emerald-soft); color: var(--emerald); }
+.b-red { background: var(--red-soft); color: var(--red); } .b-blue { background: var(--primary-soft); color: var(--primary); }
+.muted { color: var(--muted); } .small { font-size: 12px; }
+.err { background: var(--red-soft); color: var(--red); padding: 8px 12px; border-radius: 8px; margin: 8px 0; }
+.okmsg { background: var(--emerald-soft); color: var(--emerald); padding: 8px 12px; border-radius: 8px; margin: 8px 0; }
+.bar { height: 10px; background: var(--border); border-radius: 6px; overflow: hidden; } .bar > span { display: block; height: 100%; background: var(--primary); }
+.legal { max-width: 760px; margin: 40px auto; background: #fff; padding: 32px; border: 1px solid var(--border); border-radius: 12px; line-height: 1.6; }
+@media (max-width: 800px) {
+  .shell { grid-template-columns: 1fr; } .side { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--border); }
+  .nav { display: flex; overflow-x: auto; gap: 4px; } .grid4 { grid-template-columns: repeat(2, 1fr); }
+}
