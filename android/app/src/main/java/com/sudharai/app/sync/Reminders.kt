@@ -1,5 +1,6 @@
 package com.sudharai.app.sync
 
+import com.sudharai.app.core.tr
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -105,11 +106,11 @@ class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         when (inputData.getString("kind")) {
             "STUDY" -> if (s.studyReminder && !studiedToday) Reminders.show(
                 applicationContext, 101, Reminders.CHANNEL_STUDY,
-                "Padhai ka time!", "Aaj ka 10-min Fix ready hai. Bas 10 sawaal — chalo shuru karein.",
+                tr("Padhai ka time!", "Time to study!"), tr("Aaj ka 10-min Fix ready hai. Bas 10 sawaal — chalo shuru karein.", "Today's 10-min Fix is ready. Just 10 questions — let's start."),
             )
             "STREAK" -> if (s.streakReminder && !studiedToday) Reminders.show(
                 applicationContext, 102, Reminders.CHANNEL_STUDY,
-                "Streak bachao!", "Aaj abhi tak practice nahi hui. 5 minute do, streak zinda rakho.",
+                tr("Streak bachao!", "Save your streak!"), tr("Aaj abhi tak practice nahi hui. 5 minute do, streak zinda rakho.", "You haven't practised today. Give it 5 minutes and keep your streak alive."),
             )
             "INBOX" -> if (s.caAlerts) {
                 apiCall { c.api.notifications() }.onSuccess { res ->

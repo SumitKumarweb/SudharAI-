@@ -24,6 +24,15 @@ export const DEFAULT_CONFIG: AppConfigDoc = {
   diagnostic: { questionCount: 15, durationSec: 600 },
   topicTargetTimes: {},
   examDates: {},
+  ca: {
+    autoPublish: true,
+    sources: [
+      { name: "PIB", url: "https://www.pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3", enabled: true },
+      { name: "RBI", url: "https://rbi.org.in/pressreleases_rss.xml", enabled: true },
+      // Verify the exact feed URL on newsonair.gov.in/rss-feeds before enabling.
+      { name: "AIR News", url: "https://newsonair.gov.in/category/national/feed/", enabled: false },
+    ],
+  },
   updatedAt: new Date(0),
 };
 
@@ -104,7 +113,7 @@ export function questionView(q: QuestionDoc, reveal: boolean, targetOverride?: n
     options: q.options,
     targetTimeSec: targetOverride ?? q.targetTimeSeconds,
     difficulty: q.difficulty,
-    ...(reveal ? { correctIndex: q.correctIndex, explanationHinglish: q.explanationHinglish } : {}),
+    ...(reveal ? { correctIndex: q.correctIndex, explanationHinglish: q.explanationHinglish, explanationEnglish: q.explanationEnglish ?? null } : {}),
   };
 }
 

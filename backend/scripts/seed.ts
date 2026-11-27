@@ -3,6 +3,7 @@
  * 3 mocks, default app_config, a sample CA capsule, and the first admin (from env).
  * Idempotent. Usage: npm run db:seed
  */
+import "./load-env";
 import bcrypt from "bcryptjs";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

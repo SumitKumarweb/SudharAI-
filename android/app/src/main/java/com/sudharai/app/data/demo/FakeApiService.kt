@@ -401,6 +401,18 @@ class FakeApiService(context: Context) : ApiService {
         )
     }
 
+    override suspend fun currentAffairs(date: String?): CaDayDto = lock.withLock {
+        latency()
+        val dates = DemoCa.dates(LocalDate.now(IST))
+        val idx = date?.let { dates.indexOf(it) }?.takeIf { it >= 0 } ?: 0
+        CaDayDto(dates[idx], null, DemoCa.day(idx), dates, listOf("PIB", "RBI"))
+    }
+
+    override suspend fun reportCa(body: CaReportRequest): OkResponse = lock.withLock {
+        state = state.copy(reports = state.reports + 1); save()
+        OkResponse(true, com.sudharai.app.core.tr("Report mil gaya. Team check karegi, thanks!", "Report received. Our team will check it, thanks!"))
+    }
+
     override suspend fun report(body: ReportRequest): OkResponse = lock.withLock {
         state = state.copy(reports = state.reports + 1); save()
         OkResponse(true, "Reported")

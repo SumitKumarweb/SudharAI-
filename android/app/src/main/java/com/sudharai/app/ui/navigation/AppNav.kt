@@ -1,5 +1,6 @@
 package com.sudharai.app.ui.navigation
 
+import com.sudharai.app.core.tr
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Newspaper
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material3.*
@@ -36,6 +38,8 @@ import com.sudharai.app.data.remote.UserDto
 import com.sudharai.app.data.repo.TestKind
 import com.sudharai.app.ui.auth.*
 import com.sudharai.app.ui.components.OfflineBanner
+import com.sudharai.app.ui.ca.CurrentAffairsScreen
+import com.sudharai.app.ui.ca.CurrentAffairsViewModel
 import com.sudharai.app.ui.doubt.DoubtsScreen
 import com.sudharai.app.ui.doubt.DoubtsViewModel
 import com.sudharai.app.ui.home.*
@@ -84,9 +88,9 @@ fun AppNav(modifier: Modifier = Modifier) {
         SessionEvents.events.collect { e ->
             c.auth.wipeLocal()
             loginNotice = when (e) {
-                SessionEvents.Event.Blocked -> "Aapka account block kar diya gaya hai. Help ke liye support@sudharai.com pe likho."
-                SessionEvents.Event.SessionMoved -> "Aapne doosre phone pe login kiya hai. Ek account ek time pe ek hi phone pe chalta hai."
-                SessionEvents.Event.LoggedOut -> "Session expire ho gaya. Dobara login karo."
+                SessionEvents.Event.Blocked -> tr("Aapka account block kar diya gaya hai. Help ke liye support@sudharai.com pe likho.", "Your account has been blocked. Write to support@sudharai.com for help.")
+                SessionEvents.Event.SessionMoved -> tr("Aapne doosre phone pe login kiya hai. Ek account ek time pe ek hi phone pe chalta hai.", "You logged in on another phone. One account works on one phone at a time.")
+                SessionEvents.Event.LoggedOut -> tr("Session expire ho gaya. Dobara login karo.", "Your session expired. Please log in again.")
             }
             nav.navigate(Routes.LOGIN) { popUpTo(0) { inclusive = true } }
         }
@@ -159,7 +163,7 @@ fun AppNav(modifier: Modifier = Modifier) {
                 appViewModel { NotificationsViewModel(it) },
                 onBack = { nav.popBackStack() },
                 onOpen = { n ->
-                    val tab = when (n.type) { "RESULT", "REPORT" -> "practice"; "PRO" -> "profile"; else -> "home" }
+                    val tab = when (n.type) { "RESULT", "REPORT" -> "practice"; "PRO" -> "profile"; "CA" -> "ca"; else -> "home" }
                     nav.navigate(Routes.main(tab)) { popUpTo(0) { inclusive = true } }
                 },
             )
@@ -183,6 +187,7 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 private val tabs = listOf(
     Tab("home", "Home", Icons.Outlined.Home),
     Tab("practice", "Practice", Icons.Outlined.School),
+    Tab("ca", "Daily CA", Icons.Outlined.Newspaper),
     Tab("doubt", "Doubts", Icons.Outlined.Forum),
     Tab("profile", "Profile", Icons.Outlined.Person),
 )
@@ -211,7 +216,7 @@ fun MainScaffold(rootNav: NavHostController, softUpdateUrl: String?, startTab: S
                 tabs.forEach { t ->
                     NavigationBarItem(
                         selected = current == t.route, onClick = { goTab(t.route) },
-                        icon = { Icon(t.icon, t.label) }, label = { Text(t.label) },
+                        icon = { Icon(t.icon, t.label) }, label = { Text(t.label, maxLines = 1, softWrap = false) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = colors.text, selectedTextColor = colors.text, indicatorColor = colors.priSoft,
                             unselectedIconColor = colors.muted, unselectedTextColor = colors.muted,
@@ -237,6 +242,7 @@ fun MainScaffold(rootNav: NavHostController, softUpdateUrl: String?, startTab: S
                         onSettings = { rootNav.navigate(Routes.SETTINGS) },
                         softUpdateUrl = softUpdateUrl,
                         onOpenUpdate = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) },
+                        onOpenCa = { goTab("ca") },
                     )
                 }
                 composable("practice") {
@@ -248,6 +254,9 @@ fun MainScaffold(rootNav: NavHostController, softUpdateUrl: String?, startTab: S
                         onMock = { id, title -> startTest(TestKind.MOCK, mockId = id, title = title) },
                         onUpgrade = { goTab("profile") },
                     )
+                }
+                composable("ca") {
+                    CurrentAffairsScreen(appViewModel { CurrentAffairsViewModel(it) })
                 }
                 composable("doubt") {
                     DoubtsScreen(appViewModel { DoubtsViewModel(it) }, onUpgrade = { goTab("profile") })

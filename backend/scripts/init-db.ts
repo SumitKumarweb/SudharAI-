@@ -1,6 +1,7 @@
 /**
  * Creates all indexes (incl. unique + TTL). Safe to re-run.  Usage: npm run db:init
  */
+import "./load-env";
 import { db, getClient } from "../src/lib/db";
 
 async function main() {
@@ -64,6 +65,9 @@ async function main() {
   await ix("notification_reads", { userId: 1, notifId: 1 }, { unique: true });
   await ix("notification_reads", { readAt: 1 }, { expireAfterSeconds: 45 * 86400 });
   await ix("attempts", { userId: 1, sessionType: 1 });
+  await ix("ca_reports", { userId: 1, dateKey: 1, itemId: 1, mcqId: 1 }, { unique: true });
+  await ix("ca_reports", { status: 1, createdAt: -1 });
+  await ix("daily_current_affairs", { status: 1, dateKey: -1 });
   console.log("Done.");
 }
 

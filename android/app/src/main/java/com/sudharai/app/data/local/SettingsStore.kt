@@ -9,6 +9,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import com.sudharai.app.core.AppLang
 
 private val Context.settingsStore by preferencesDataStore(name = "settings")
 
@@ -16,6 +17,8 @@ enum class ThemePref { SYSTEM, LIGHT, DARK }
 
 data class AppSettings(
     val theme: ThemePref = ThemePref.SYSTEM,
+    val language: AppLang = AppLang.HINGLISH,
+    val languageChosen: Boolean = false,
     val studyReminder: Boolean = true,
     val reminderHour: Int = 19,
     val reminderMinute: Int = 0,
@@ -30,6 +33,7 @@ data class AppSettings(
 class SettingsStore(private val context: Context) {
     private object K {
         val theme = stringPreferencesKey("theme")
+        val language = stringPreferencesKey("language")
         val studyReminder = booleanPreferencesKey("study_reminder")
         val reminderHour = intPreferencesKey("reminder_hour")
         val reminderMinute = intPreferencesKey("reminder_minute")
@@ -43,6 +47,8 @@ class SettingsStore(private val context: Context) {
     val flow: Flow<AppSettings> = context.settingsStore.data.map { p ->
         AppSettings(
             theme = runCatching { ThemePref.valueOf(p[K.theme] ?: "SYSTEM") }.getOrDefault(ThemePref.SYSTEM),
+            language = runCatching { AppLang.valueOf(p[K.language] ?: "HINGLISH") }.getOrDefault(AppLang.HINGLISH),
+            languageChosen = p[K.language] != null,
             studyReminder = p[K.studyReminder] ?: true,
             reminderHour = p[K.reminderHour] ?: 19,
             reminderMinute = p[K.reminderMinute] ?: 0,
@@ -57,6 +63,7 @@ class SettingsStore(private val context: Context) {
     suspend fun current(): AppSettings = flow.first()
 
     suspend fun setTheme(t: ThemePref) = context.settingsStore.edit { it[K.theme] = t.name }
+    suspend fun setLanguage(l: AppLang) = context.settingsStore.edit { it[K.language] = l.name }
     suspend fun setStudyReminder(on: Boolean) = context.settingsStore.edit { it[K.studyReminder] = on }
     suspend fun setReminderTime(h: Int, m: Int) = context.settingsStore.edit { it[K.reminderHour] = h; it[K.reminderMinute] = m }
     suspend fun setCaAlerts(on: Boolean) = context.settingsStore.edit { it[K.caAlerts] = on }

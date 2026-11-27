@@ -33,9 +33,11 @@ export const env = {
   price(model: "PRIMARY" | "ESCALATION") {
     const n = (k: string, d: number) => Number(process.env[k] ?? d);
     return model === "PRIMARY"
-      ? { inPerM: n("PRIMARY_PRICE_IN", 0.075), outPerM: n("PRIMARY_PRICE_OUT", 0.3) }
+      ? { inPerM: n("PRIMARY_PRICE_IN", 0.3), outPerM: n("PRIMARY_PRICE_OUT", 2.5) }
       : { inPerM: n("ESCALATION_PRICE_IN", 0.3), outPerM: n("ESCALATION_PRICE_OUT", 2.5) };
   },
+  /** Shared secret for scheduled jobs (Vercel Cron sends it as "Authorization: Bearer <CRON_SECRET>"). */
+  get cronSecret() { return process.env.CRON_SECRET || ""; },
   get playPackage() { return process.env.PLAY_PACKAGE_NAME || "com.sudharai.app"; },
   get playServiceAccount() { return process.env.PLAY_SERVICE_ACCOUNT_JSON || ""; },
   get playVerifyMock() { return !isProd && process.env.PLAY_VERIFY_MOCK === "true"; },

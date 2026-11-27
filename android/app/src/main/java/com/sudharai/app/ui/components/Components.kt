@@ -1,5 +1,6 @@
 package com.sudharai.app.ui.components
 
+import com.sudharai.app.core.tr
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -20,6 +21,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -188,7 +192,7 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> 
 }
 
 @Composable
-fun LoadingState(message: String = "Load ho raha hai...") {
+fun LoadingState(message: String = tr("Load ho raha hai...", "Loading...")) {
     val c = AppTheme.colors
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         CircularProgressIndicator(color = c.hl)
@@ -316,4 +320,115 @@ fun formatDuration(sec: Int): String {
         m > 0 -> "${m}m"
         else -> "${sec}s"
     }
+}
+
+// ---------------- Skeletons (shown while an API call is pending) ----------------
+
+/** Soft moving highlight over a placeholder shape. Respects light/dark via AppTheme colors. */
+@Composable
+fun Modifier.shimmer(radius: androidx.compose.ui.unit.Dp = 12.dp): Modifier {
+    val c = AppTheme.colors
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "shimmer")
+    val x by t.animateFloat(
+        initialValue = -1f, targetValue = 2f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1200, easing = androidx.compose.animation.core.LinearEasing)),
+        label = "x",
+    )
+    return this
+        .clip(RoundedCornerShape(radius))
+        .background(c.surf2)
+        .drawWithContent {
+            drawContent()
+            val w = size.width
+            drawRect(
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(Color.Transparent, c.surf.copy(alpha = .75f), Color.Transparent),
+                    start = androidx.compose.ui.geometry.Offset(w * x - w * .5f, 0f),
+                    end = androidx.compose.ui.geometry.Offset(w * x, size.height),
+                ),
+            )
+        }
+}
+
+@Composable
+fun SkeletonLine(widthFraction: Float = 1f, height: androidx.compose.ui.unit.Dp = 14.dp, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth(widthFraction).height(height).shimmer(6.dp))
+}
+
+@Composable
+fun SkeletonBlock(height: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, radius: androidx.compose.ui.unit.Dp = 20.dp) {
+    Box(modifier.fillMaxWidth().height(height).shimmer(radius))
+}
+
+/** A card-shaped placeholder: title line, two text lines, optional chip row. */
+@Composable
+fun SkeletonCard(lines: Int = 2, modifier: Modifier = Modifier) {
+    val c = AppTheme.colors
+    Column(
+        modifier.fillMaxWidth().background(c.surf, RoundedCornerShape(20.dp)).border(1.dp, c.border, RoundedCornerShape(20.dp)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(36.dp).shimmer(12.dp)); Spacer(Modifier.width(12.dp))
+            SkeletonLine(.55f, 16.dp)
+        }
+        repeat(lines) { i -> SkeletonLine(if (i == lines - 1) .7f else 1f) }
+    }
+}
+
+@Composable
+private fun SkeletonColumn(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxSize().background(AppTheme.colors.bg).padding(18.dp).semantics { contentDescription = tr("Load ho raha hai", "Loading") },
+        verticalArrangement = Arrangement.spacedBy(14.dp), content = content,
+    )
+}
+
+@Composable
+fun DashboardSkeleton() = SkeletonColumn {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) { SkeletonLine(.6f, 22.dp); SkeletonLine(.35f) }
+        Box(Modifier.size(44.dp).shimmer(14.dp)); Spacer(Modifier.width(8.dp)); Box(Modifier.size(44.dp).shimmer(14.dp))
+    }
+    SkeletonBlock(120.dp)
+    SkeletonBlock(96.dp)
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.weight(1f).height(84.dp).shimmer(18.dp)); Box(Modifier.weight(1f).height(84.dp).shimmer(18.dp))
+    }
+    SkeletonCard(3)
+    SkeletonCard(2)
+}
+
+@Composable
+fun ListSkeleton(rows: Int = 6, header: Boolean = true) = SkeletonColumn {
+    if (header) { SkeletonLine(.45f, 22.dp); Spacer(Modifier.height(4.dp)) }
+    repeat(rows) { SkeletonCard(2) }
+}
+
+@Composable
+fun ProfileSkeleton() = SkeletonColumn {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(64.dp).shimmer(22.dp)); Spacer(Modifier.width(14.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { SkeletonLine(.5f, 20.dp); SkeletonLine(.7f) }
+    }
+    SkeletonBlock(110.dp)
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { repeat(2) { Box(Modifier.weight(1f).height(80.dp).shimmer(18.dp)) } }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { repeat(2) { Box(Modifier.weight(1f).height(80.dp).shimmer(18.dp)) } }
+    SkeletonBlock(160.dp)
+}
+
+@Composable
+fun QuestionSkeleton() = SkeletonColumn {
+    Row { SkeletonLine(.3f, 18.dp); Spacer(Modifier.weight(1f)); Box(Modifier.width(80.dp).height(30.dp).shimmer(15.dp)) }
+    SkeletonLine(1f, 6.dp)
+    Spacer(Modifier.height(6.dp))
+    SkeletonLine(1f, 18.dp); SkeletonLine(.9f, 18.dp); SkeletonLine(.5f, 18.dp)
+    Spacer(Modifier.height(6.dp))
+    repeat(4) { SkeletonBlock(56.dp, radius = 16.dp) }
+}
+
+/** Small inline placeholder rows for a section that is still loading inside a loaded screen. */
+@Composable
+fun InlineSkeleton(rows: Int = 2) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { repeat(rows) { SkeletonCard(1) } }
 }

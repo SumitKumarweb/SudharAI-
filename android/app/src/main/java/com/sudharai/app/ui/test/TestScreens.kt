@@ -1,5 +1,6 @@
 package com.sudharai.app.ui.test
 
+import com.sudharai.app.core.tr
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -92,12 +93,12 @@ fun TestRunnerScreen(vm: TestRunnerViewModel, title: String, onExit: () -> Unit,
         Column(Modifier.padding(pad).fillMaxSize()) {
             if (!online && running) OfflineBanner()
             when (val s = state) {
-                RunnerState.Loading -> LoadingState("Questions aa rahe hain...")
+                RunnerState.Loading -> QuestionSkeleton()
                 is RunnerState.Failed -> MessageState(
-                    title = if (s.error is AppError.ProRequired) "Pro feature" else "Load nahi hua",
+                    title = if (s.error is AppError.ProRequired) "Pro feature" else tr("Load nahi hua", "Couldn't load"),
                     body = s.error.userMessage,
                     primary = if (s.error is AppError.ProRequired) "Upgrade to Pro Pass" to onUpgrade else "Retry" to { vm.load() },
-                    secondary = "Wapas jao" to onExit,
+                    secondary = tr("Wapas jao", "Go back") to onExit,
                 )
                 is RunnerState.Running -> if (vm.kind == TestKind.MOCK) MockLandscape(s, vm, title, onClose = { confirmExit = true }, onSubmit = { confirmSubmit = true })
                     else PortraitRunner(s, vm, title, onClose = { confirmExit = true }, onReport = { reportFor = it }, onSubmit = { confirmSubmit = true })
@@ -108,8 +109,8 @@ fun TestRunnerScreen(vm: TestRunnerViewModel, title: String, onExit: () -> Unit,
 
     if (confirmExit) AlertDialog(
         onDismissRequest = { confirmExit = false }, containerColor = c.surf,
-        title = { Text("Test chhodna hai?", color = c.text) },
-        text = { Text("Progress save hai — baad me wahi se resume kar sakte ho.", color = c.text) },
+        title = { Text(tr("Test chhodna hai?", "Leave the test?"), color = c.text) },
+        text = { Text(tr("Progress save hai — baad me wahi se resume kar sakte ho.", "Your progress is saved — you can resume from here later."), color = c.text) },
         confirmButton = { TextButton(onClick = { confirmExit = false; onExit() }) { Text("Save & Exit", color = c.hlText) } },
         dismissButton = { TextButton(onClick = { confirmExit = false; vm.discard(); onExit() }) { Text("Discard", color = c.red) } },
     )
@@ -117,11 +118,11 @@ fun TestRunnerScreen(vm: TestRunnerViewModel, title: String, onExit: () -> Unit,
         val s = state as? RunnerState.Running
         AlertDialog(
             onDismissRequest = { confirmSubmit = false }, containerColor = c.surf,
-            title = { Text("Submit karein?", color = c.text) },
+            title = { Text(tr("Submit karein?", "Submit now?"), color = c.text) },
             text = {
                 Text(
                     "${s?.answeredCount ?: 0}/${s?.questions?.size ?: 0} answered" + (if ((s?.marked?.size ?: 0) > 0) ", ${s?.marked?.size} marked for review" else "") +
-                        ". Unanswered questions skipped count honge.", color = c.text,
+                        tr(". Unanswered questions skipped count honge.", ". Unanswered questions will count as skipped."), color = c.text,
                 )
             },
             confirmButton = { TextButton(onClick = { confirmSubmit = false; vm.submit() }) { Text("Submit", color = c.hlText) } },
@@ -255,7 +256,7 @@ private fun MockLandscape(s: RunnerState.Running, vm: TestRunnerViewModel, title
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp)) {
                 Row {
                     Text("$title · Q${s.index + 1} of ${s.questions.size}", style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.weight(1f))
-                    Text("Is question pe: ${formatClock(s.timeSpent[q.questionId] ?: 0)}", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                    Text(tr("Is question pe: ${formatClock(s.timeSpent[q.questionId] ?: 0)}", "On this question: ${formatClock(s.timeSpent[q.questionId] ?: 0)}"), style = MaterialTheme.typography.bodySmall, color = c.muted)
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(q.questionText, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = c.text)
@@ -333,7 +334,7 @@ fun ResultView(
     val c = AppTheme.colors
     val byId = questions.associateBy { it.questionId }
     val pct = (r.score.coerceAtLeast(0.0) / r.maxScore.coerceAtLeast(1.0)).toFloat()
-    val cheer = when { pct >= .7f -> "Shabaash!"; pct >= .4f -> "Achha try!"; else -> "Koi baat nahi, sudharte hain" }
+    val cheer = when { pct >= .7f -> tr("Shabaash!", "Well done!"); pct >= .4f -> tr("Achha try!", "Good try!"); else -> tr("Koi baat nahi, sudharte hain", "No worries, let's improve") }
     Box(Modifier.fillMaxSize()) {
         LazyVerticalStaggeredGrid(
             columns = StaggeredGridCells.Adaptive(340.dp), contentPadding = PaddingValues(16.dp),
@@ -345,7 +346,7 @@ fun ResultView(
                         Text(cheer, style = MaterialTheme.typography.headlineSmall, color = c.text, textAlign = TextAlign.Center)
                         Text("$title" + (if (r.xpEarned > 0) " · +${r.xpEarned} XP" else ""), style = MaterialTheme.typography.bodySmall, color = c.hlText)
                         if (r.challengeCompleted) { Spacer(Modifier.height(6.dp)); Pill("Challenge cleared! +50 XP", c.hlText, c.priSoft) }
-                        if (gradedOffline) Text("Offline graded — online aate hi sync ho jayega.", color = c.am, style = MaterialTheme.typography.bodySmall)
+                        if (gradedOffline) Text(tr("Offline graded — online aate hi sync ho jayega.", "Graded offline — it will sync when you're back online."), color = c.am, style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(10.dp))
                         ProgressRing(pct, 132.dp, 12.dp, c.em, c.surf2) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -364,25 +365,25 @@ fun ResultView(
             }
             item {
                 if (r.detailedAnalytics) SheetCard {
-                    Text("Galti kahan hui?", style = MaterialTheme.typography.titleMedium, color = c.text)
+                    Text(tr("Galti kahan hui?", "Where did you go wrong?"), style = MaterialTheme.typography.titleMedium, color = c.text)
                     Spacer(Modifier.height(10.dp))
                     val total = (r.errorBreakdown.conceptGap + r.errorBreakdown.calculationTrap + r.errorBreakdown.timeTrap).coerceAtLeast(1)
-                    BreakdownRow("Concept Gap", "concept clear nahi", r.errorBreakdown.conceptGap, total, c.red)
-                    BreakdownRow("Calculation Trap", "jaldi me silly galti", r.errorBreakdown.calculationTrap, total, c.am)
-                    BreakdownRow("Time Trap", "target se 40%+ zyada", r.errorBreakdown.timeTrap, total, c.pl)
-                    val worst = listOf("Concept gap sabse zyada — explanation padho, phir 5 twins solve karo." to r.errorBreakdown.conceptGap,
-                        "Jaldi me galti ho rahi hai — option tick karne se pehle 5 sec check karo." to r.errorBreakdown.calculationTrap,
-                        "Time zyada lag raha hai — short-trick drills try karo." to r.errorBreakdown.timeTrap).maxBy { it.second }
+                    BreakdownRow("Concept Gap", tr("concept clear nahi", "concept not clear"), r.errorBreakdown.conceptGap, total, c.red)
+                    BreakdownRow("Calculation Trap", tr("jaldi me silly galti", "silly mistake in a rush"), r.errorBreakdown.calculationTrap, total, c.am)
+                    BreakdownRow("Time Trap", tr("target se 40%+ zyada", "40%+ over target time"), r.errorBreakdown.timeTrap, total, c.pl)
+                    val worst = listOf(tr("Concept gap sabse zyada — explanation padho, phir 5 twins solve karo.", "Mostly concept gaps — read the explanation, then solve 5 twins.") to r.errorBreakdown.conceptGap,
+                        tr("Jaldi me galti ho rahi hai — option tick karne se pehle 5 sec check karo.", "You're making rushed mistakes — check for 5 sec before ticking an option.") to r.errorBreakdown.calculationTrap,
+                        tr("Time zyada lag raha hai — short-trick drills try karo.", "You're taking too long — try the short-trick drills.") to r.errorBreakdown.timeTrap).maxBy { it.second }
                     Spacer(Modifier.height(4.dp))
-                    Text(if (worst.second == 0) "Sab sahi aur time pe — agla topic try karo!" else worst.first, style = MaterialTheme.typography.bodySmall, color = c.text,
+                    Text(if (worst.second == 0) tr("Sab sahi aur time pe — agla topic try karo!", "All correct and on time — try the next topic!") else worst.first, style = MaterialTheme.typography.bodySmall, color = c.text,
                         modifier = Modifier.fillMaxWidth().background(c.priSoft, RoundedCornerShape(12.dp)).padding(12.dp))
                     if (r.topWeakTopics.isNotEmpty()) {
                         Spacer(Modifier.height(10.dp))
                         Text("Weak topics: " + r.topWeakTopics.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = c.muted)
                     }
                 } else SheetCard(background = c.priSoft, border = c.priSoft) {
-                    Text("Full error classification Pro me", style = MaterialTheme.typography.titleMedium, color = c.text)
-                    Text("Concept Gap vs Calculation Trap vs Time Trap — har question ke liye.", color = c.muted, style = MaterialTheme.typography.bodySmall)
+                    Text(tr("Full error classification Pro me", "Full error classification in Pro"), style = MaterialTheme.typography.titleMedium, color = c.text)
+                    Text(tr("Concept Gap vs Calculation Trap vs Time Trap — har question ke liye.", "Concept Gap vs Calculation Trap vs Time Trap — for every question."), color = c.muted, style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(10.dp)); PrimaryButton("Upgrade to Pro Pass", onUpgrade)
                 }
             }
@@ -402,7 +403,7 @@ fun ResultView(
                         Text("${'A' + i}. $o" + if (i == res.correctIndex) "  ✓" else if (i == res.selectedIndex) "  (aapka)" else "", color = col, style = MaterialTheme.typography.bodyMedium)
                     }
                     Text("Time: ${res.timeTakenSec}s / target ${res.targetTimeSec}s", style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 6.dp))
-                    res.explanationHinglish?.let {
+                    (if (com.sudharai.app.core.Lang.english) res.explanationEnglish ?: res.explanationHinglish else res.explanationHinglish)?.let {
                         Spacer(Modifier.height(8.dp))
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.fillMaxWidth().background(c.surf2, RoundedCornerShape(10.dp)).padding(10.dp))
                     }

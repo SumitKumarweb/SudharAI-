@@ -7,6 +7,7 @@ import { requireUser } from "@/lib/authGuard";
 import { refundDoubt, reserveDoubt } from "@/lib/quota";
 import { assertAppAvailable } from "@/lib/services";
 import { AiError, callWithEscalation, logCacheHit } from "@/lib/ai/gemini";
+import { langOf, langRule } from "@/lib/lang";
 import { DoubtOut, mocks, prompts } from "@/lib/ai/prompts";
 import { id, normalizeQuestion, questionHash, sanitizeText } from "@/lib/util";
 
@@ -36,6 +37,9 @@ export const POST = route(async (req) => {
   const [, mime, b64] = b.imageBase64.match(/^data:(image\/\w+);base64,(.+)$/)!;
   if (Math.floor((b64.length * 3) / 4) > LIMITS.MAX_IMAGE_BYTES) throw new ApiError(413, "IMAGE_TOO_LARGE", "Image 300KB se chhoti bhejo");
   const ocr = b.ocrText ? sanitizeText(b.ocrText, LIMITS.MAX_TEXT_CHARS) : null;
+  const lang = langOf(req);
+  // Cached solutions are per language: English answers live under an "en:" key.
+  const keyOf = (h: string) => (lang === "en" ? `en:${h}` : h);
 
   const quota = await reserveDoubt(user);
   const cache = await C.doubtCache();
@@ -43,7 +47,7 @@ export const POST = route(async (req) => {
 
   try {
     // 2. Cache-first on device OCR text (only when there's enough text to be a real key)
-    const ocrHash = ocr && normalizeQuestion(ocr).length >= 25 ? questionHash(ocr) : null;
+    const ocrHash = ocr && normalizeQuestion(ocr).length >= 25 ? keyOf(questionHash(ocr)) : null;
     if (ocrHash) {
       const hit = await cache.findOneAndUpdate({ hashes: ocrHash }, { $inc: { hits: 1 }, $set: { lastHitAt: new Date() } });
       if (hit) {
@@ -61,7 +65,7 @@ export const POST = route(async (req) => {
     // 3. AI solve
     const { data } = await callWithEscalation({
       feature: "PHOTO_DOUBT", userId: user.userId,
-      system: prompts.doubtSystem, prompt: prompts.doubtUser(b.subject, ocr),
+      system: prompts.doubtSystem + langRule(lang), prompt: prompts.doubtUser(b.subject, ocr),
       image: { mimeType: mime, base64: b64 },
       schema: DoubtOut, maxOutputTokens: 450, timeoutMs: 14_000,
       mock: () => mocks.doubt(ocr),
@@ -73,7 +77,7 @@ export const POST = route(async (req) => {
     }
 
     // 4. Persist for future hits
-    const textHash = questionHash(data.extractedText);
+    const textHash = keyOf(questionHash(data.extractedText));
     const hashes = [...new Set([textHash, ...(ocrHash ? [ocrHash] : [])])];
     const now = new Date();
     await cache.updateOne(

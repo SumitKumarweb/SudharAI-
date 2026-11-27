@@ -156,7 +156,7 @@ export async function gradeAndStore(user: UserDoc, input: SubmitInput, detailed:
     return [{
       q, questionId: q.questionId, correctIndex: q.correctIndex, selectedIndex: sel,
       isCorrect: sel === q.correctIndex, errorTag: errorTag(sel, q.correctIndex, time, target) as ErrorTag,
-      timeTakenSec: time, targetTimeSec: target, explanationHinglish: q.explanationHinglish,
+      timeTakenSec: time, targetTimeSec: target, explanationHinglish: q.explanationHinglish, explanationEnglish: q.explanationEnglish ?? null,
     }];
   });
 

@@ -2,8 +2,14 @@
 import { useEffect, useState } from "react";
 import { api } from "@/components/api";
 
-type Mcq = { questionText: string; options: string[]; correctIndex: number; explanationHinglish: string };
-type Item = { id?: string; priority: "HIGH" | "MEDIUM" | "SKIP"; headlineHinglish: string; staticGkNotes: string[]; sourceText: string; sourceUrl?: string | null; mcqs: Mcq[] };
+type Mcq = { id?: string; questionText: string; options: string[]; correctIndex: number; explanationHinglish: string; explanationEnglish?: string };
+type Item = {
+  id?: string; priority: "HIGH" | "MEDIUM" | "SKIP"; category?: string; headlineHinglish: string; headlineEnglish?: string;
+  summaryHinglish?: string; summaryEnglish?: string; staticGkNotes: string[]; sourceText: string; sourceUrl?: string | null; sourceName?: string | null;
+  reportCount?: number; mcqs: Mcq[];
+};
+type Report = { dateKey: string; itemId: string; mcqId: string | null; count: number; reasons: string[]; comments: string[]; headline: string; question: string | null; sourceUrl: string | null };
+const CATEGORIES = ["POLITY", "ECONOMY", "SCHEMES", "APPOINTMENTS", "AWARDS", "SPORTS", "DEFENCE", "SCIENCE", "INTERNATIONAL", "STATES", "ENVIRONMENT", "REPORTS", "OTHER"];
 
 const istToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
 
@@ -16,6 +22,26 @@ export default function CaStudio() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [push, setPush] = useState(true);
+  const [reports, setReports] = useState<Report[]>([]);
+  const loadReports = () => api("/api/admin/ca/reports").then((d) => setReports(d.reports)).catch(() => {});
+  useEffect(() => { loadReports(); }, []);
+
+  async function autoFetch(force: boolean) {
+    setBusy(true); setMsg(null);
+    try {
+      const d = await api("/api/admin/ca/run", { body: { dateKey, force } });
+      const r = d.result;
+      const errs = r.feedErrors?.length ? ` · feed errors: ${r.feedErrors.map((e: { source: string; error: string }) => `${e.source} (${e.error})`).join(", ")}` : "";
+      setMsg({ ok: r.status !== "SKIPPED", text: `${r.status}${r.reason ? ` — ${r.reason}` : ""} · fetched ${r.fetched}, used ${r.used}${errs}` });
+      const c = await api(`/api/admin/ca?dateKey=${dateKey}`);
+      setItems(c.capsule?.items ?? []); setStatus(c.capsule?.status ?? "");
+    } catch (e) { setMsg({ ok: false, text: (e as Error).message }); } finally { setBusy(false); }
+  }
+  async function resolve(r: Report) {
+    const note = window.prompt("Note for reporters (optional)", "Item review karke update kar diya gaya hai. Thanks!") ?? undefined;
+    await api("/api/admin/ca/reports", { body: { dateKey: r.dateKey, itemId: r.itemId, mcqId: r.mcqId, note } });
+    loadReports();
+  }
 
   useEffect(() => {
     api(`/api/admin/ca?dateKey=${dateKey}`).then((d) => {
@@ -47,6 +73,31 @@ export default function CaStudio() {
     <>
       <h1>Daily Current Affairs Publisher</h1>
       <div className="card">
+        <h2>Auto · official sources (runs daily ~7:00 IST)</h2>
+        <p className="small muted">Reads the allow-listed official feeds (Settings → Current affairs), picks exam-relevant releases, and writes a bilingual capsule + quiz grounded only in each release&apos;s text. Auto-publish can be turned off in Settings.</p>
+        <div className="row">
+          <button className="btn primary" disabled={busy} onClick={() => autoFetch(false)}>{busy ? "Working…" : `Fetch now for ${dateKey}`}</button>
+          <button className="btn" disabled={busy} onClick={() => { if (window.confirm("Replace this date's capsule with a fresh auto run?")) autoFetch(true); }}>Re-run (replace)</button>
+        </div>
+      </div>
+
+      {reports.length > 0 && (
+        <div className="card">
+          <h2>User reports · {reports.length} open</h2>
+          <table><thead><tr><th>Date</th><th>Item / question</th><th>Reasons</th><th>#</th><th /></tr></thead><tbody>
+            {reports.map((r) => (
+              <tr key={`${r.dateKey}${r.itemId}${r.mcqId}`}>
+                <td className="small">{r.dateKey}</td>
+                <td><div>{r.headline}</div>{r.question && <div className="small muted">Q: {r.question}</div>}{r.comments.map((c, i) => <div key={i} className="small muted">“{c}”</div>)}{r.sourceUrl && <a className="small" href={r.sourceUrl} target="_blank" rel="noreferrer">source ↗</a>}</td>
+                <td className="small">{r.reasons.join(", ")}</td>
+                <td><span className="badge b-amber">{r.count}</span></td>
+                <td><button className="btn" onClick={() => setDateKey(r.dateKey)}>Open</button> <button className="btn primary" onClick={() => resolve(r)}>Resolve</button></td>
+              </tr>))}
+          </tbody></table>
+        </div>
+      )}
+
+      <div className="card">
         <h2>Step 1 · Paste raw news bullets (PIB / official sources), one per line</h2>
         <textarea value={raw} onChange={(e) => setRaw(e.target.value)} placeholder={"1. ...\n2. ..."} style={{ minHeight: 140 }} />
         <div className="row" style={{ marginTop: 8 }}>
@@ -66,11 +117,22 @@ export default function CaStudio() {
         {items.map((it, i) => (
           <div key={i} className="card" style={{ background: "var(--canvas)", marginTop: 12 }}>
             <div className="row">
-              <span className="small muted" style={{ flex: 3 }}>Source: {it.sourceText || "—"}</span>
+              <span className="small muted" style={{ flex: 3 }}>
+                {it.sourceName && <b>{it.sourceName} · </b>}{it.sourceUrl ? <a href={it.sourceUrl} target="_blank" rel="noreferrer">open source ↗</a> : null} {(it.sourceText || "—").slice(0, 240)}
+              </span>
+              {!!it.reportCount && <span className="badge b-amber" style={{ flex: "0 0 auto" }}>{it.reportCount} reports</span>}
               <button className="btn danger" onClick={() => setItems((a) => a.filter((_, j) => j !== i))}>Remove</button>
             </div>
-            <label>Headline (Hinglish)</label>
-            <input value={it.headlineHinglish} onChange={(e) => upd(i, { headlineHinglish: e.target.value })} />
+            <div className="row">
+              <div style={{ flex: 1 }}><label>Headline (Hinglish)</label><input value={it.headlineHinglish} onChange={(e) => upd(i, { headlineHinglish: e.target.value })} /></div>
+              <div style={{ flex: 1 }}><label>Headline (English)</label><input value={it.headlineEnglish ?? ""} onChange={(e) => upd(i, { headlineEnglish: e.target.value })} /></div>
+              <div style={{ flex: "0 0 170px" }}><label>Category</label>
+                <select value={it.category ?? "OTHER"} onChange={(e) => upd(i, { category: e.target.value })}>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></div>
+            </div>
+            <div className="row">
+              <div style={{ flex: 1 }}><label>Summary (Hinglish)</label><textarea value={it.summaryHinglish ?? ""} onChange={(e) => upd(i, { summaryHinglish: e.target.value })} style={{ minHeight: 50 }} /></div>
+              <div style={{ flex: 1 }}><label>Summary (English)</label><textarea value={it.summaryEnglish ?? ""} onChange={(e) => upd(i, { summaryEnglish: e.target.value })} style={{ minHeight: 50 }} /></div>
+            </div>
             <label>Priority</label>
             <div className="row">{(["HIGH", "MEDIUM", "SKIP"] as const).map((p) => (
               <label key={p} style={{ flex: "0 0 auto", margin: 0, color: "var(--text)" }}>
@@ -91,8 +153,10 @@ export default function CaStudio() {
                     </div>
                   ))}
                 </div>
-                <label>Explanation</label>
-                <input value={m.explanationHinglish} onChange={(e) => updMcq(i, k, { explanationHinglish: e.target.value })} />
+                <div className="row">
+                  <div style={{ flex: 1 }}><label>Explanation (Hinglish)</label><input value={m.explanationHinglish} onChange={(e) => updMcq(i, k, { explanationHinglish: e.target.value })} /></div>
+                  <div style={{ flex: 1 }}><label>Explanation (English)</label><input value={m.explanationEnglish ?? ""} onChange={(e) => updMcq(i, k, { explanationEnglish: e.target.value })} /></div>
+                </div>
               </div>
             ))}
           </div>

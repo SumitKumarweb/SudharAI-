@@ -23,6 +23,10 @@ const Body = z.object({
   diagnostic: z.object({ questionCount: z.number().int().min(5).max(30), durationSec: z.number().int().min(120).max(3600) }),
   topicTargetTimes: z.record(z.string(), z.number().int().min(10).max(300)),
   examDates: z.record(z.string(), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
+  ca: z.object({
+    autoPublish: z.boolean(),
+    sources: z.array(z.object({ name: z.string().min(2).max(30), url: z.string().url().startsWith("https://"), enabled: z.boolean() })).max(10),
+  }).optional(),
 }).refine((c) => c.latestVersionCode >= c.minSupportedVersionCode, { message: "latestVersionCode must be ≥ minSupportedVersionCode" });
 
 /** Module E: maintenance switch, version policy, diagnostic + time-trap thresholds, exam dates. */

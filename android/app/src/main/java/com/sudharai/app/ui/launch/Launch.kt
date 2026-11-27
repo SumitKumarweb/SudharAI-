@@ -1,5 +1,6 @@
 package com.sudharai.app.ui.launch
 
+import com.sudharai.app.core.tr
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.core.*
@@ -104,12 +105,12 @@ class LaunchViewModel(private val c: AppContainer) : ViewModel() {
             val url = cfg.updateUrl ?: "https://play.google.com/store/apps/details?id=${BuildConfig.APPLICATION_ID}"
             when {
                 cfg.maintenanceMode -> {
-                    finish(LaunchState.Maintenance(cfg.maintenanceMessage ?: "Server maintenance chal raha hai. Thodi der me wapas aao!", cfg.estimatedEta)); return@launch
+                    finish(LaunchState.Maintenance(cfg.maintenanceMessage ?: tr("Server maintenance chal raha hai. Thodi der me wapas aao!", "Server maintenance is going on. Please come back in a while!"), cfg.estimatedEta)); return@launch
                 }
                 version < cfg.minSupportedVersionCode -> {
                     finish(LaunchState.ForceUpdate(
                         cfg.forceUpdateTitle ?: "Critical Update Required",
-                        cfg.forceUpdateBody ?: "SudharAI ka naya version available hai. Continue karne ke liye update karo.", url,
+                        cfg.forceUpdateBody ?: tr("SudharAI ka naya version available hai. Continue karne ke liye update karo.", "A new version of SudharAI is available. Update to continue."), url,
                     )); return@launch
                 }
             }
@@ -143,18 +144,18 @@ fun LaunchScreen(vm: LaunchViewModel, onReady: (StartDestination, String?) -> Un
     LaunchedEffect(state) { (state as? LaunchState.Ready)?.let { onReady(it.destination, it.softUpdateUrl) } }
     when (val s = state) {
         is LaunchState.WakingServer -> AnimatedSplash(
-            if (s.attempt == 0) "Tip: Time Trap = target se 40% zyada time lagna" else "Server jag raha hai, thoda ruko… (${s.attempt})",
+            if (s.attempt == 0) tr("Tip: Time Trap = target se 40% zyada time lagna", "Tip: Time Trap = taking 40% more than the target time") else tr("Server jag raha hai, thoda ruko… (${s.attempt})", "Waking up the server, please wait… (${s.attempt})"),
         )
-        is LaunchState.Ready -> AnimatedSplash("Chalo shuru karte hain!")
+        is LaunchState.Ready -> AnimatedSplash(tr("Chalo shuru karte hain!", "Let's get started!"))
         LaunchState.NoInternet -> MessageState(
-            title = "Internet nahi mila",
-            body = "Connection check karke retry karo — ya saved practice offline kholo.",
+            title = tr("Internet nahi mila", "No internet"),
+            body = tr("Connection check karke retry karo — ya saved practice offline kholo.", "Check your connection and retry — or open saved practice offline."),
             icon = Icons.Outlined.WifiOff,
             primary = "Retry Connection" to { vm.start() },
             secondary = "Open Offline Saved Practice" to onOpenOffline,
         )
         is LaunchState.Maintenance -> MessageState(
-            title = "Maintenance chal raha hai",
+            title = tr("Maintenance chal raha hai", "Under maintenance"),
             body = s.message + (s.eta?.let { "\n\nWapas: ${formatEta(it)}" } ?: ""),
             icon = Icons.Outlined.Build,
             primary = "Check Again" to { vm.start() },

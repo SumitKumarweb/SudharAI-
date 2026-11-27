@@ -76,6 +76,7 @@ export interface QuestionDoc {
   options: string[];
   correctIndex: number;
   explanationHinglish: string;
+  explanationEnglish?: string;
   targetTimeSeconds: number;
   isVerified: boolean;
   inDiagnosticPool: boolean;
@@ -128,20 +129,31 @@ export interface MockDoc {
 }
 
 export interface CaMcq {
-  questionText: string;
+  id?: string;
+  questionText: string; // English, like the SSC paper
   options: string[];
   correctIndex: number;
   explanationHinglish: string;
+  explanationEnglish?: string;
 }
+
+export const CA_CATEGORIES = ["POLITY", "ECONOMY", "SCHEMES", "APPOINTMENTS", "AWARDS", "SPORTS", "DEFENCE", "SCIENCE", "INTERNATIONAL", "STATES", "ENVIRONMENT", "REPORTS", "OTHER"] as const;
+export type CaCategory = (typeof CA_CATEGORIES)[number];
 
 export interface CaItem {
   id: string;
   priority: "HIGH" | "MEDIUM" | "SKIP";
   headlineHinglish: string;
+  headlineEnglish?: string;
+  summaryHinglish?: string;
+  summaryEnglish?: string;
+  category?: CaCategory;
   staticGkNotes: string[];
   sourceText: string;
   sourceUrl?: string | null;
+  sourceName?: string | null; // e.g. "PIB", "RBI" — only allow-listed official sources
   mcqs: CaMcq[];
+  reportCount?: number;
 }
 
 export interface DailyCaDoc {
@@ -149,6 +161,7 @@ export interface DailyCaDoc {
   examType: "ALL";
   status: "DRAFT" | "PUBLISHED";
   items: CaItem[];
+  origin?: "AUTO" | "EDITOR"; // AUTO = daily pipeline from official feeds
   publishedAt?: Date | null;
   publishedBy?: string | null;
   updatedAt: Date;
@@ -202,6 +215,7 @@ export interface AppConfigDoc {
   diagnostic: { questionCount: number; durationSec: number };
   topicTargetTimes: Record<string, number>; // topic -> seconds override
   examDates: Record<string, string>; // exam code -> YYYY-MM-DD
+  ca?: CaConfig;
   updatedBy?: string;
   updatedAt: Date;
 }
@@ -266,4 +280,22 @@ export interface NotificationReadDoc {
   userId: string;
   notifId: string;
   readAt: Date;
+}
+
+export interface CaSource { name: string; url: string; enabled: boolean }
+export interface CaConfig {
+  /** true = the daily pipeline publishes straight away; false = it saves a DRAFT for an editor. */
+  autoPublish: boolean;
+  sources: CaSource[];
+}
+
+export interface CaReportDoc {
+  userId: string;
+  dateKey: string;
+  itemId: string;
+  mcqId?: string | null;
+  reason: "WRONG_FACT" | "WRONG_ANSWER" | "OUTDATED" | "TYPO" | "BROKEN_LINK" | "OTHER";
+  comment?: string | null;
+  status: "OPEN" | "RESOLVED";
+  createdAt: Date;
 }

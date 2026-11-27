@@ -64,7 +64,6 @@ export async function callJson<T>(o: CallOpts<T>): Promise<T> {
           systemInstruction: o.system,
           responseMimeType: "application/json",
           maxOutputTokens: o.maxOutputTokens,
-          temperature: 0.2,
           abortSignal: controller.signal,
         },
       });

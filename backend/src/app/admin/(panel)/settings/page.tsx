@@ -6,6 +6,7 @@ type Cfg = {
   isMaintenanceMode: boolean; maintenanceMessage: string; estimatedEta?: string | null; minSupportedVersionCode: number; latestVersionCode: number;
   updateUrl: string; forceUpdateTitle: string; forceUpdateBody: string; diagnostic: { questionCount: number; durationSec: number };
   topicTargetTimes: Record<string, number>; examDates: Record<string, string>;
+  ca?: { autoPublish: boolean; sources: { name: string; url: string; enabled: boolean }[] };
 };
 
 export default function Settings() {
@@ -69,6 +70,24 @@ export default function Settings() {
         <textarea value={times} onChange={(e) => setTimes(e.target.value)} placeholder={"Algebra=60\nPercentage=45"} />
         <label>Exam dates for countdowns (one per line: EXAM=YYYY-MM-DD)</label>
         <textarea value={dates} onChange={(e) => setDates(e.target.value)} placeholder={"SSC_CGL=2027-06-15"} />
+      </div>
+      <div className="card">
+        <h2>Current affairs (free for all users)</h2>
+        <label style={{ color: "var(--text)" }}>
+          <input type="checkbox" style={{ width: "auto" }} checked={c.ca?.autoPublish ?? true}
+            onChange={(e) => set({ ca: { sources: c.ca?.sources ?? [], autoPublish: e.target.checked } })} /> Auto-publish the daily capsule (off = saved as DRAFT for review in CA Studio)
+        </label>
+        <p className="small muted">Only official sources. Every item must link to the same domain as its feed. Use https feed URLs.</p>
+        {(c.ca?.sources ?? []).map((src, i) => (
+          <div className="row" key={i} style={{ marginTop: 6 }}>
+            <input type="checkbox" style={{ width: "auto", flex: "0 0 auto" }} checked={src.enabled} title="Enabled"
+              onChange={(e) => set({ ca: { autoPublish: c.ca?.autoPublish ?? true, sources: c.ca!.sources.map((x, j) => (j === i ? { ...x, enabled: e.target.checked } : x)) } })} />
+            <input style={{ flex: "0 0 140px" }} value={src.name} onChange={(e) => set({ ca: { autoPublish: c.ca?.autoPublish ?? true, sources: c.ca!.sources.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) } })} />
+            <input value={src.url} onChange={(e) => set({ ca: { autoPublish: c.ca?.autoPublish ?? true, sources: c.ca!.sources.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)) } })} />
+            <button className="btn danger" onClick={() => set({ ca: { autoPublish: c.ca?.autoPublish ?? true, sources: c.ca!.sources.filter((_, j) => j !== i) } })}>Remove</button>
+          </div>
+        ))}
+        <button className="btn" style={{ marginTop: 8 }} onClick={() => set({ ca: { autoPublish: c.ca?.autoPublish ?? true, sources: [...(c.ca?.sources ?? []), { name: "", url: "https://", enabled: false }] } })}>+ Add official feed</button>
       </div>
       {msg && <div className={msg.ok ? "okmsg" : "err"}>{msg.text}</div>}
       <button className="btn primary" onClick={save}>Save settings</button>

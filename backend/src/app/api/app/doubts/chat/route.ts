@@ -8,6 +8,7 @@ import { assertAppAvailable } from "@/lib/services";
 import { AiError, callWithEscalation } from "@/lib/ai/gemini";
 import { ChatOut, mocks, prompts } from "@/lib/ai/prompts";
 import { sanitizeText } from "@/lib/util";
+import { langOf, langRule } from "@/lib/lang";
 
 const Body = z.object({
   message: z.string().max(500).nullish(),
@@ -42,7 +43,7 @@ export const POST = route(async (req) => {
   try {
     const { data } = await callWithEscalation({
       feature: "DOUBT_CHAT", userId: user.userId,
-      system: prompts.chatSystem, prompt: prompts.chatUser(history, message, b.subject, ocr, weak),
+      system: prompts.chatSystem + langRule(langOf(req)), prompt: prompts.chatUser(history, message, b.subject, ocr, weak),
       image, schema: ChatOut, maxOutputTokens: 500, timeoutMs: 14_000,
       mock: () => mocks.chat(message, weak),
     }, 700);

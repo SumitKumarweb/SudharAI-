@@ -4,6 +4,7 @@ import { ApiError, Errors, body, json, route } from "@/lib/http";
 import { rateLimit } from "@/lib/rateLimit";
 import { requireUser } from "@/lib/authGuard";
 import { AiError, callJson, logCacheHit } from "@/lib/ai/gemini";
+import { langOf, langRule } from "@/lib/lang";
 import { EasierOut, mocks, prompts } from "@/lib/ai/prompts";
 
 const Body = z.object({ doubtId: z.string().min(4).max(40), stepNumber: z.number().int().min(1).max(3) });
@@ -23,7 +24,9 @@ export const POST = route(async (req) => {
 
   const cache = await C.doubtCache();
   const entry = await cache.findOne({ hashes: doubt.cacheHash });
-  const cached = entry?.easier?.[String(b.stepNumber)];
+  const lang = langOf(req);
+  const key = lang === "en" ? `en_${b.stepNumber}` : String(b.stepNumber);
+  const cached = entry?.easier?.[key];
   if (cached) {
     logCacheHit("STEP_EASIER", user.userId);
     return json({ doubtId: b.doubtId, stepNumber: b.stepNumber, simplifiedExplanation: cached });
@@ -31,11 +34,11 @@ export const POST = route(async (req) => {
   try {
     const out = await callJson({
       tier: "ESCALATION", feature: "STEP_EASIER", userId: user.userId,
-      system: prompts.easierSystem, prompt: prompts.easierUser(step, entry?.extractedText ?? ""),
+      system: prompts.easierSystem + langRule(lang), prompt: prompts.easierUser(step, entry?.extractedText ?? ""),
       schema: EasierOut, maxOutputTokens: 350, timeoutMs: 14_000,
       mock: () => mocks.easier(step),
     });
-    if (entry) await cache.updateOne({ _id: entry._id }, { $set: { [`easier.${b.stepNumber}`]: out.simplifiedExplanation } });
+    if (entry) await cache.updateOne({ _id: entry._id }, { $set: { [`easier.${key}`]: out.simplifiedExplanation } });
     return json({ doubtId: b.doubtId, stepNumber: b.stepNumber, simplifiedExplanation: out.simplifiedExplanation });
   } catch (e) {
     if (e instanceof AiError) throw new ApiError(e.kind === "TIMEOUT" ? 504 : 502, e.kind === "TIMEOUT" ? "AI_TIMEOUT" : "AI_FAILED", "Abhi explain nahi ho paya, dobara try karo.");

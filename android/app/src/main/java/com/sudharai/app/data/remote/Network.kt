@@ -28,6 +28,7 @@ class AuthHeaderInterceptor(private val session: SessionStore) : Interceptor {
         val b = chain.request().newBuilder()
             .header("x-device-id", session.deviceId)
             .header("x-app-version", BuildConfig.VERSION_CODE.toString())
+            .header("x-app-lang", com.sudharai.app.core.Lang.current.header)
         session.accessToken?.let { b.header("Authorization", "Bearer $it") }
         val res = chain.proceed(b.build())
         // Account-level problems end the session immediately, app-wide.

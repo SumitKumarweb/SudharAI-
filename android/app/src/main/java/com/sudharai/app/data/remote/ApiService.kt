@@ -64,6 +64,12 @@ interface ApiService {
     @POST("api/app/doubts/chat")
     suspend fun doubtChat(@Body body: ChatRequest): ChatResponse
 
+    @GET("api/app/ca")
+    suspend fun currentAffairs(@retrofit2.http.Query("date") date: String? = null): CaDayDto
+
+    @POST("api/app/ca/report")
+    suspend fun reportCa(@Body body: CaReportRequest): OkResponse
+
     @POST("api/app/questions/report")
     suspend fun report(@Body body: ReportRequest): OkResponse
 

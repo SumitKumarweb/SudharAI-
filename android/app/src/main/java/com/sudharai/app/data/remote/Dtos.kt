@@ -96,6 +96,7 @@ data class QuestionDto(
     // Present for practice (enables offline grading); withheld for diagnostic & mocks until submit.
     val correctIndex: Int? = null,
     val explanationHinglish: String? = null,
+    val explanationEnglish: String? = null,
 )
 
 @Serializable
@@ -138,6 +139,7 @@ data class QuestionResultDto(
     val timeTakenSec: Int,
     val targetTimeSec: Int,
     val explanationHinglish: String? = null,
+    val explanationEnglish: String? = null,
 )
 
 @Serializable
@@ -197,13 +199,41 @@ data class WeakTopicDto(
 )
 
 @Serializable
+data class CaMcqDto(
+    val id: String,
+    val questionText: String,
+    val options: List<String>,
+    val correctIndex: Int,
+    val explanation: String = "",
+)
+
+@Serializable
 data class CaItemDto(
     val id: String,
     val priority: String,
     val headlineHinglish: String,
+    val headline: String? = null,
+    val summary: String? = null,
+    val category: String = "OTHER",
     val staticGkNotes: List<String> = emptyList(),
     val sourceUrl: String? = null,
+    val sourceName: String? = null,
+    val mcqs: List<CaMcqDto> = emptyList(),
+) {
+    val title: String get() = headline?.takeIf { it.isNotBlank() } ?: headlineHinglish
+}
+
+@Serializable
+data class CaDayDto(
+    val dateKey: String? = null,
+    val publishedAt: String? = null,
+    val items: List<CaItemDto> = emptyList(),
+    val dates: List<String> = emptyList(),
+    val sources: List<String> = emptyList(),
 )
+
+@Serializable
+data class CaReportRequest(val dateKey: String, val itemId: String, val mcqId: String? = null, val reason: String, val comment: String? = null)
 
 @Serializable
 data class DailyTargetDto(val completed: Int, val total: Int)

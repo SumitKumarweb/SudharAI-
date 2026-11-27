@@ -30,16 +30,31 @@ const Mcq = z.object({
 export const TwinsOut = z.object({ questions: z.array(Mcq).min(1).max(10) });
 export type TwinsOut = z.infer<typeof TwinsOut>;
 
+const CaCategory = z.enum(["POLITY", "ECONOMY", "SCHEMES", "APPOINTMENTS", "AWARDS", "SPORTS", "DEFENCE", "SCIENCE", "INTERNATIONAL", "STATES", "ENVIRONMENT", "REPORTS", "OTHER"]);
+const CaMcqOut = z.object({
+  questionText: z.string().min(10).max(600),
+  options: z.array(z.string().min(1).max(200)).length(4),
+  correctIndex: z.number().int().min(0).max(3),
+  explanationHinglish: z.string().min(5).max(600),
+  explanationEnglish: z.string().min(5).max(600).optional(),
+});
 export const CaDraftOut = z.object({
   items: z.array(z.object({
     sourceIndex: z.number().int().min(1),
+    category: CaCategory.default("OTHER"),
     headlineHinglish: z.string().min(5).max(200),
+    headlineEnglish: z.string().min(5).max(200).optional(),
+    summaryHinglish: z.string().max(500).optional(),
+    summaryEnglish: z.string().max(500).optional(),
     priority: z.enum(["HIGH", "MEDIUM", "SKIP"]),
     staticGkNotes: z.array(z.string().max(200)).max(4),
-    mcqs: z.array(Mcq).min(1).max(2),
+    mcqs: z.array(CaMcqOut).min(1).max(2),
   })).min(1).max(15),
 });
 export type CaDraftOut = z.infer<typeof CaDraftOut>;
+
+/** Stage 1 of the daily pipeline: pick exam-relevant headlines (cheap, titles only). */
+export const CaSelectOut = z.object({ picks: z.array(z.number().int().min(1)).max(12) });
 
 /* ------------------------------------------------------------------ */
 /* Prompts                                                            */
@@ -85,12 +100,18 @@ Return JSON: {"questions":[{"questionText","options":[4],"correctIndex","explana
   twinsUser: (src: { questionText: string; options: string[]; correctIndex: number; topic: string }, count: number) =>
     `Topic: ${src.topic}\nSource question: """${src.questionText}"""\nOptions: ${JSON.stringify(src.options)}\nCorrect: ${src.correctIndex}\nCreate ${count} twins.`,
 
-  caSystem: `You turn VERIFIED news bullets (from PIB / official sources, pasted by an editor) into an SSC current-affairs capsule.
-STRICT GROUNDING: use only facts present in the bullets for headlines and MCQs. Do not add dates, numbers or names that are not in the bullet.
-staticGkNotes may add well-established static facts (HQ, founding year, constitutional article) linked to the news — the editor will verify them.
-priority: HIGH = frequently asked SSC areas (schemes, appointments, awards, sports, defence, space, polity, economy basics); MEDIUM = possible; SKIP = local/low-yield.
-headlineHinglish: one line Hinglish. 1 MCQ per bullet (4 options, one correct, vary correctIndex).
-Return JSON: {"items":[{"sourceIndex":n,"headlineHinglish","priority","staticGkNotes":[...],"mcqs":[{"questionText","options","correctIndex","explanationHinglish"}]}]}`,
+  caSystem: `You turn VERIFIED news (official Government of India / RBI releases) into an SSC current-affairs capsule.
+STRICT GROUNDING: use only facts present in the numbered source text for headlines, summaries and MCQs. Never add dates, numbers, names or places that are not in that item's text. If an item has too little information, give it priority SKIP.
+staticGkNotes may add only well-established static facts (HQ, founding year, constitutional article, capital) directly linked to the news.
+category: one of POLITY, ECONOMY, SCHEMES, APPOINTMENTS, AWARDS, SPORTS, DEFENCE, SCIENCE, INTERNATIONAL, STATES, ENVIRONMENT, REPORTS, OTHER.
+priority: HIGH = frequently asked SSC areas (schemes, appointments, awards, sports, defence, space, polity, economy basics, indices/reports); MEDIUM = possible; SKIP = routine/low-yield.
+headlineHinglish: one line Hinglish (Roman script). headlineEnglish: the same in plain English.
+summaryHinglish / summaryEnglish: 1-2 short sentences with the exam-relevant facts (who, what, where, numbers).
+mcqs: 1 MCQ per item, SSC style, question and options in English, 4 options, one correct, vary correctIndex; explanationHinglish and explanationEnglish in one line each.
+Return JSON: {"items":[{"sourceIndex":n,"category","priority","headlineHinglish","headlineEnglish","summaryHinglish","summaryEnglish","staticGkNotes":[...],"mcqs":[{"questionText","options","correctIndex","explanationHinglish","explanationEnglish"}]}]}`,
+  caSelectSystem: `You are an SSC CGL/CHSL current-affairs editor. From numbered official headlines, pick up to 12 that are most likely to be asked in SSC/Banking/Railway exams (schemes, appointments, awards, sports, defence, space/science, polity, economy, international relations, reports & indices). Skip routine notices, tenders, auctions, penalties and duplicates.
+Return JSON: {"picks":[n,...]} ordered by importance.`,
+  caSelectUser: (titles: string[]) => titles.map((t, i) => `${i + 1}. ${t}`).join("\n"),
   caUser: (bullets: string[]) => bullets.map((b, i) => `${i + 1}. ${b}`).join("\n"),
 };
 
@@ -130,10 +151,15 @@ export const mocks = {
       explanationHinglish: "[Mock AI] Source question jaisa hi concept.",
     })),
   }),
+  caSelect: (n: number) => ({ picks: Array.from({ length: Math.min(n, 10) }, (_, i) => i + 1) }),
   ca: (bullets: string[]): CaDraftOut => ({
     items: bullets.map((b, i) => ({
       sourceIndex: i + 1,
+      category: "OTHER" as const,
       headlineHinglish: `[Mock] ${b.slice(0, 120)}`,
+      headlineEnglish: `[Mock] ${b.slice(0, 120)}`,
+      summaryHinglish: "[Mock] Real Gemini key lagane pe proper summary aayegi.",
+      summaryEnglish: "[Mock] A real summary appears once the Gemini key is set.",
       priority: i === 0 ? "HIGH" : "MEDIUM",
       staticGkNotes: ["[Mock] Static GK note — verify before publishing"],
       mcqs: [{
@@ -141,6 +167,7 @@ export const mocks = {
         options: ["Option A", "Option B", "Option C", "Option D"],
         correctIndex: 0,
         explanationHinglish: "[Mock] Editor isse sahi karega.",
+        explanationEnglish: "[Mock] The editor will fix this.",
       }],
     })),
   }),

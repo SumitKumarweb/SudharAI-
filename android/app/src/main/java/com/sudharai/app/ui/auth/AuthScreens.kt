@@ -1,5 +1,8 @@
 package com.sudharai.app.ui.auth
 
+import com.sudharai.app.core.tr
+import com.sudharai.app.core.AppLang
+import com.sudharai.app.core.Lang
 import android.Manifest
 import android.app.DatePickerDialog
 import android.content.Context
@@ -63,6 +66,7 @@ private val DATE_FMT = DateTimeFormatter.ofPattern("d MMM yyyy")
 // ---------------- Login ----------------
 
 class LoginViewModel(private val c: AppContainer) : ViewModel() {
+    fun setLanguage(l: AppLang) { Lang.current = l; viewModelScope.launch { c.settings.setLanguage(l) } }
     val loading = MutableStateFlow(false)
     val error = MutableStateFlow<String?>(null)
 
@@ -88,6 +92,12 @@ fun LoginScreen(vm: LoginViewModel, notice: String?, onSignedIn: (UserDto) -> Un
     val f2 by float.animateFloat(0f, 1f, infiniteRepeatable(tween(3800, 600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "f2")
 
     Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Segmented(
+                listOf(AppLang.HINGLISH to "Hinglish", AppLang.ENGLISH to "English"), Lang.current,
+                { vm.setLanguage(it) }, Modifier.width(220.dp),
+            )
+        }
         Box(Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(24.dp)).background(c.priSoft)) {
             Surface(
                 shape = RoundedCornerShape(16.dp), color = c.surf, shadowElevation = 10.dp,
@@ -111,14 +121,14 @@ fun LoginScreen(vm: LoginViewModel, notice: String?, onSignedIn: (UserDto) -> Un
             Pill("+2 marks", c.em, c.emSoft, Modifier.align(Alignment.BottomEnd).padding(18.dp).offset(y = (-6 * f2).dp))
         }
         Column {
-            Text("Har galti ka reason pakdo.", style = MaterialTheme.typography.headlineMedium, color = c.text)
+            Text(tr("Har galti ka reason pakdo.", "Find the reason behind every mistake."), style = MaterialTheme.typography.headlineMedium, color = c.text)
             Spacer(Modifier.height(8.dp))
-            Text("SSC CGL & CHSL ke liye AI mentor — diagnosis, PYQ-twin practice aur Hinglish doubt solver.", style = MaterialTheme.typography.bodyLarge, color = c.muted)
+            Text(tr("SSC CGL & CHSL ke liye AI mentor — diagnosis, PYQ-twin practice aur Hinglish doubt solver.", "AI mentor for SSC CGL & CHSL — diagnosis, PYQ-twin practice and a step-by-step doubt solver."), style = MaterialTheme.typography.bodyLarge, color = c.muted)
         }
         listOf(
-            Icons.Outlined.TrackChanges to "Har galti ka reason: Concept, Calculation ya Time Trap",
-            Icons.Outlined.Forum to "Photo ya chat se doubt — step-by-step Hinglish me",
-            Icons.Outlined.EmojiEvents to "XP, levels aur daily challenge — padhai me maza",
+            Icons.Outlined.TrackChanges to tr("Har galti ka reason: Concept, Calculation ya Time Trap", "Every mistake tagged: Concept, Calculation or Time Trap"),
+            Icons.Outlined.Forum to tr("Photo ya chat se doubt — step-by-step Hinglish me", "Ask doubts by photo or chat — step by step"),
+            Icons.Outlined.EmojiEvents to tr("XP, levels aur daily challenge — padhai me maza", "XP, levels and a daily challenge — make study fun"),
         ).forEach { (icon, text) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconBadge(icon, c.hlText, c.surf2, 38.dp, 18.dp)
@@ -128,7 +138,7 @@ fun LoginScreen(vm: LoginViewModel, notice: String?, onSignedIn: (UserDto) -> Un
         }
         notice?.let { SheetCard(background = c.amSoft, border = c.am) { Text(it, color = c.text) } }
         if (BuildConfig.DEMO_MODE) {
-            SheetCard(background = c.emSoft, border = c.em) { Text("Demo mode: dummy SSC content, server ki zaroorat nahi. Google login skip hoga.", color = c.text, style = MaterialTheme.typography.bodySmall) }
+            SheetCard(background = c.emSoft, border = c.em) { Text(tr("Demo mode: dummy SSC content, server ki zaroorat nahi. Google login skip hoga.", "Demo mode: sample SSC content, no server needed. Google login is skipped."), color = c.text, style = MaterialTheme.typography.bodySmall) }
         }
         Surface(
             onClick = { vm.signIn(ctx, onSignedIn) }, enabled = !loading,
@@ -147,7 +157,7 @@ fun LoginScreen(vm: LoginViewModel, notice: String?, onSignedIn: (UserDto) -> Un
             }
         }
         error?.let { Text(it, color = c.red, style = MaterialTheme.typography.bodySmall) }
-        Text("Continue karke aap Terms & Privacy accept karte ho. Ek account, ek phone.", style = MaterialTheme.typography.bodySmall, color = c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        Text(tr("Continue karke aap Terms & Privacy accept karte ho. Ek account, ek phone.", "By continuing you accept the Terms & Privacy Policy. One account, one phone."), style = MaterialTheme.typography.bodySmall, color = c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -185,7 +195,7 @@ val DefaultExams = listOf(
 )
 
 private data class DateOpt(val key: String, val label: String, val months: Long)
-private val DATE_OPTS = listOf(DateOpt("m3", "3 mahine me", 3), DateOpt("m6", "6 mahine me", 6), DateOpt("y1", "1 saal me", 12), DateOpt("unsure", "Pata nahi abhi", 6))
+private val DATE_OPTS = listOf(DateOpt("m3", tr("3 mahine me", "In 3 months"), 3), DateOpt("m6", tr("6 mahine me", "In 6 months"), 6), DateOpt("y1", tr("1 saal me", "In 1 year"), 12), DateOpt("unsure", tr("Pata nahi abhi", "Not sure yet"), 6))
 private val HOURS = listOf(1, 2, 3, 4, 6, 8)
 private fun qsPerDay(h: Int) = h * 5
 
@@ -235,9 +245,9 @@ fun OnboardingScreen(vm: OnboardingViewModel, userName: String, onDone: (UserDto
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 12.dp)) {
                 when (s) {
                     0 -> {
-                        Text("Kaunsa exam crack karna hai?", style = MaterialTheme.typography.headlineMedium, color = c.text)
+                        Text(tr("Kaunsa exam crack karna hai?", "Which exam are you preparing for?"), style = MaterialTheme.typography.headlineMedium, color = c.text)
                         Spacer(Modifier.height(6.dp))
-                        Text("Abhi SSC active hai. Baaki exams jaldi aa rahe hain.", color = c.muted)
+                        Text(tr("Abhi SSC active hai. Baaki exams jaldi aa rahe hain.", "SSC is live now. Other exams are coming soon."), color = c.muted)
                         Spacer(Modifier.height(18.dp))
                         val active = vm.exams.filter { it.active }
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -278,16 +288,16 @@ fun OnboardingScreen(vm: OnboardingViewModel, userName: String, onDone: (UserDto
                         }
                     }
                     1 -> {
-                        Text("Exam kab hai?", style = MaterialTheme.typography.headlineMedium, color = c.text)
+                        Text(tr("Exam kab hai?", "When is your exam?"), style = MaterialTheme.typography.headlineMedium, color = c.text)
                         Spacer(Modifier.height(6.dp))
-                        Text("Andaaza bhi chalega — baad me Settings me badal sakte ho.", color = c.muted)
+                        Text(tr("Andaaza bhi chalega — baad me Settings me badal sakte ho.", "A rough guess is fine — you can change it later in Settings."), color = c.muted)
                         Spacer(Modifier.height(18.dp))
                         DATE_OPTS.chunked(2).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
                                 row.forEach { o ->
                                     SelectableCard(dateKey == o.key && customDate == null, { dateKey = o.key; customDate = null }, Modifier.weight(1f)) {
                                         Text(o.label, style = MaterialTheme.typography.titleMedium, color = c.text)
-                                        Text(if (o.key == "unsure") "Hum 6 mahine maan lenge" else "~" + today.plusMonths(o.months).format(DATE_FMT), style = MaterialTheme.typography.bodySmall, color = c.muted)
+                                        Text(if (o.key == "unsure") tr("Hum 6 mahine maan lenge", "We'll assume 6 months") else "~" + today.plusMonths(o.months).format(DATE_FMT), style = MaterialTheme.typography.bodySmall, color = c.muted)
                                     }
                                 }
                             }
@@ -298,7 +308,7 @@ fun OnboardingScreen(vm: OnboardingViewModel, userName: String, onDone: (UserDto
                                 .apply { datePicker.minDate = System.currentTimeMillis() }.show()
                         }) {
                             Icon(Icons.Outlined.CalendarMonth, null, tint = c.hlText); Spacer(Modifier.width(6.dp))
-                            Text("Exact date pata hai? Calendar se chuno", color = c.hlText)
+                            Text(tr("Exact date pata hai? Calendar se chuno", "Know the exact date? Pick it from the calendar"), color = c.hlText)
                         }
                         AnimatedVisibility(examDate != null, enter = scaleIn(spring(dampingRatio = .55f)) + fadeIn()) {
                             val d = examDate ?: today
@@ -308,31 +318,31 @@ fun OnboardingScreen(vm: OnboardingViewModel, userName: String, onDone: (UserDto
                                     Spacer(Modifier.width(12.dp))
                                     Column {
                                         Text("Target: ${d.format(DATE_FMT)}", style = MaterialTheme.typography.titleMedium, color = c.text)
-                                        Text("${ChronoUnit.DAYS.between(today, d)} din · roz thoda-thoda, pakka result", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                                        Text(tr("${ChronoUnit.DAYS.between(today, d)} din · roz thoda-thoda, pakka result", "${ChronoUnit.DAYS.between(today, d)} days · a little every day adds up"), style = MaterialTheme.typography.bodySmall, color = c.muted)
                                     }
                                 }
                             }
                         }
                     }
                     2 -> {
-                        Text("Roz kitna time de sakte ho?", style = MaterialTheme.typography.headlineMedium, color = c.text)
+                        Text(tr("Roz kitna time de sakte ho?", "How much time can you give daily?"), style = MaterialTheme.typography.headlineMedium, color = c.text)
                         Spacer(Modifier.height(6.dp))
-                        Text("Isi hisaab se daily target aur reminders set honge.", color = c.muted)
+                        Text(tr("Isi hisaab se daily target aur reminders set honge.", "Your daily target and reminders will be set from this."), color = c.muted)
                         Spacer(Modifier.height(18.dp))
                         HOURS.chunked(3).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
                                 row.forEach { h ->
                                     SelectableCard(hours == h, { hours = h }, Modifier.weight(1f)) {
                                         Text("${h}h", fontFamily = Display, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, color = c.text, modifier = Modifier.align(Alignment.CenterHorizontally))
-                                        Text("${qsPerDay(h)} Qs/din", style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.align(Alignment.CenterHorizontally))
+                                        Text(tr("${qsPerDay(h)} Qs/din", "${qsPerDay(h)} Qs/day"), style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.align(Alignment.CenterHorizontally))
                                     }
                                 }
                             }
                         }
                         AnimatedVisibility(hours != null, enter = scaleIn(spring(dampingRatio = .55f)) + fadeIn()) {
                             SheetCard(background = c.emSoft, border = c.emSoft, modifier = Modifier.padding(top = 8.dp)) {
-                                Text("Aapka daily plan", style = MaterialTheme.typography.titleSmall, color = c.em)
-                                Text("${qsPerDay(hours ?: 1)} practice Qs + 1 weak-topic drill + CA capsule roz", style = MaterialTheme.typography.bodyMedium, color = c.text)
+                                Text(tr("Aapka daily plan", "Your daily plan"), style = MaterialTheme.typography.titleSmall, color = c.em)
+                                Text(tr("${qsPerDay(hours ?: 1)} practice Qs + 1 weak-topic drill + CA capsule roz", "${qsPerDay(hours ?: 1)} practice Qs + 1 weak-topic drill + CA capsule daily"), style = MaterialTheme.typography.bodyMedium, color = c.text)
                             }
                         }
                     }
@@ -344,15 +354,15 @@ fun OnboardingScreen(vm: OnboardingViewModel, userName: String, onDone: (UserDto
                                 Icon(Icons.Outlined.Check, null, tint = c.em, modifier = Modifier.size(52.dp))
                             }
                             Spacer(Modifier.height(18.dp))
-                            Text("Plan ready, ${userName.substringBefore(' ')}!", style = MaterialTheme.typography.headlineMedium, color = c.text, textAlign = TextAlign.Center)
+                            Text(tr("Plan ready", "You're all set") + ", ${userName.substringBefore(' ')}!", style = MaterialTheme.typography.headlineMedium, color = c.text, textAlign = TextAlign.Center)
                             Spacer(Modifier.height(6.dp))
-                            Text("Ab 10-min diagnostic se aapki asli weak spots pakadte hain. Isse +50 XP bhi milega!", color = c.muted, textAlign = TextAlign.Center)
+                            Text(tr("Ab 10-min diagnostic se aapki asli weak spots pakadte hain. Isse +50 XP bhi milega!", "Now a 10-min diagnostic will find your real weak spots. You also get +50 XP!"), color = c.muted, textAlign = TextAlign.Center)
                             Spacer(Modifier.height(18.dp))
                             SheetCard(padding = 0.dp) {
                                 listOf(
                                     "Exam" to Exams.label(exam),
                                     "Target date" to (examDate?.format(DATE_FMT) ?: "—"),
-                                    "Roz ka time" to "${hours ?: 0} ghante",
+                                    tr("Roz ka time", "Daily time") to tr("${hours ?: 0} ghante", "${hours ?: 0} hours"),
                                 ).forEachIndexed { i, (k, v) ->
                                     if (i > 0) HorizontalDivider(color = c.border)
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp)) {

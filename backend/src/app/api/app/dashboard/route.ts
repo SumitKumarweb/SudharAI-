@@ -10,6 +10,8 @@ import { accuracyOf, weekSummary } from "@/lib/progress";
 import { challengeTopic } from "@/lib/study";
 import { currentQuota } from "@/lib/quota";
 import { LIMITS } from "@/lib/env";
+import { langOf } from "@/lib/lang";
+import { caItemView } from "@/lib/caView";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +20,7 @@ export const GET = route(async (req) => {
   await assertAppAvailable(req);
   rateLimit(req, "read", user.userId);
   const today = istDateKey();
+  const lang = langOf(req);
   const [doneToday, capsule, week, unread, quota, view] = await Promise.all([
     C.attempts().then((c) => c.countDocuments({ userId: user.userId, dateKey: today, sessionType: { $in: ["DAILY_FIX", "WEAK_DRILL", "CHALLENGE"] } })),
     // Today's published capsule, else the latest published one
@@ -43,7 +46,7 @@ export const GET = route(async (req) => {
       .filter((i) => i.priority !== "SKIP")
       .sort((a, b) => (a.priority === b.priority ? 0 : a.priority === "HIGH" ? -1 : 1))
       .slice(0, 5)
-      .map((i) => ({ id: i.id, priority: i.priority, headlineHinglish: i.headlineHinglish, staticGkNotes: i.staticGkNotes, sourceUrl: i.sourceUrl ?? null })),
+      .map((i) => caItemView(i, lang)),
     diagnosticCompleted: user.diagnosticCompleted,
     level: levelFor(user.xp ?? 0),
     studySecToday: week.perDay[6].seconds,

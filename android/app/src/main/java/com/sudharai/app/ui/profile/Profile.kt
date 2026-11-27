@@ -1,5 +1,8 @@
 package com.sudharai.app.ui.profile
 
+import com.sudharai.app.core.tr
+import com.sudharai.app.core.AppLang
+import com.sudharai.app.core.Lang
 import android.app.Activity
 import android.app.TimePickerDialog
 import android.content.Intent
@@ -87,6 +90,7 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     fun setTheme(t: ThemePref) = viewModelScope.launch { c.settings.setTheme(t) }
+    fun setLanguage(l: AppLang) { Lang.current = l; viewModelScope.launch { c.settings.setLanguage(l) } }
     fun setStudyReminder(on: Boolean) = viewModelScope.launch { c.settings.setStudyReminder(on) }
     fun setReminderTime(h: Int, m: Int) = viewModelScope.launch { c.settings.setReminderTime(h, m) }
     fun setCaAlerts(on: Boolean) = viewModelScope.launch { c.settings.setCaAlerts(on) }
@@ -98,7 +102,7 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
         c.db.studyDao().clearAllProgress(); c.db.studyDao().clearCache()
         c.auth.refreshMe()
         stats.value = null; refresh()
-        message.value = "Demo data reset: Free plan, 0 attempts, diagnostic dobara de sakte ho."
+        message.value = tr("Demo data reset: Free plan, 0 attempts, diagnostic dobara de sakte ho.", "Demo data reset: Free plan, 0 attempts, you can retake the diagnostic.")
     }
 }
 
@@ -123,7 +127,7 @@ fun ProfileScreen(vm: ProfileViewModel, onSettings: () -> Unit, onNotifications:
     val billing by vm.billing.collectAsState()
     val ctx = LocalContext.current
     var showPlans by remember { mutableStateOf(false) }
-    val u = user ?: run { LoadingState(); return }
+    val u = user ?: run { ProfileSkeleton(); return }
     val lvl = stats?.level ?: Gamification.levelFor(u.xp)
 
     Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -172,7 +176,7 @@ fun ProfileScreen(vm: ProfileViewModel, onSettings: () -> Unit, onNotifications:
                 Text("${lvl.xp} XP", style = MaterialTheme.typography.titleSmall, color = c.hlText)
             }
             ProgressBar(lvl.progress, c.hl, Modifier.padding(top = 10.dp, bottom = 6.dp))
-            Text("Level ${lvl.level + 1} ke liye ${lvl.nextLevelXp - lvl.xp} XP aur · sahi jawab = +10 XP", style = MaterialTheme.typography.bodySmall, color = c.muted)
+            Text(tr("Level ${lvl.level + 1} ke liye ${lvl.nextLevelXp - lvl.xp} XP aur · sahi jawab = +10 XP", "${lvl.nextLevelXp - lvl.xp} XP more for Level ${lvl.level + 1} · correct answer = +10 XP"), style = MaterialTheme.typography.bodySmall, color = c.muted)
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -185,6 +189,7 @@ fun ProfileScreen(vm: ProfileViewModel, onSettings: () -> Unit, onNotifications:
         }
 
         // Badges
+        if (stats == null) { SkeletonBlock(140.dp); SkeletonBlock(170.dp); SkeletonBlock(150.dp) }
         stats?.let { st ->
             SheetCard {
                 Row { Text("Badges", style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f)); Text("${st.badges.count { it.unlocked }} / ${st.badges.size} unlocked", style = MaterialTheme.typography.bodySmall, color = c.muted) }
@@ -210,7 +215,7 @@ fun ProfileScreen(vm: ProfileViewModel, onSettings: () -> Unit, onNotifications:
 
             // Weekly study chart
             SheetCard {
-                Row { Text("Study time · is hafte", style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f)); Text("Total ${formatDuration(st.weekStudy.sumOf { it.seconds })}", style = MaterialTheme.typography.bodySmall, color = c.muted) }
+                Row { Text(tr("Study time · is hafte", "Study time · this week"), style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f)); Text("Total ${formatDuration(st.weekStudy.sumOf { it.seconds })}", style = MaterialTheme.typography.bodySmall, color = c.muted) }
                 Spacer(Modifier.height(14.dp))
                 val max = (st.weekStudy.maxOfOrNull { it.seconds } ?: 1).coerceAtLeast(1)
                 Row(Modifier.fillMaxWidth().height(130.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
@@ -285,7 +290,7 @@ private fun PlansDialog(plans: List<ProPlan>, onDismiss: () -> Unit, onPick: (Pr
                     Row { Icon(Icons.Outlined.Check, null, tint = c.em, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(it, color = c.text, style = MaterialTheme.typography.bodyMedium) }
                 }
                 Spacer(Modifier.height(6.dp))
-                if (plans.isEmpty()) Text("Plans Play Store se load ho rahe hain…", color = c.muted)
+                if (plans.isEmpty()) Text(tr("Plans Play Store se load ho rahe hain…", "Loading plans from the Play Store…"), color = c.muted)
                 plans.forEach { p ->
                     Surface(onClick = { onPick(p) }, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.5.dp, c.priBtn), color = c.surf) {
                         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -296,7 +301,7 @@ private fun PlansDialog(plans: List<ProPlan>, onDismiss: () -> Unit, onPick: (Pr
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Baad me", color = c.muted) } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Baad me", "Later"), color = c.muted) } },
     )
 }
 
@@ -307,8 +312,8 @@ private fun BillingDialogs(billing: BillingState, dismiss: () -> Unit) {
         is BillingState.Success -> AlertDialog(
             onDismissRequest = dismiss, containerColor = c.surf,
             title = { Text("Pro Pass active!", color = c.text) },
-            text = { Text("Ab 30 doubts/day, unlimited chat aur drills milenge." + (billing.expiresAt?.let { "\nValid till ${it.take(10)}" } ?: ""), color = c.text) },
-            confirmButton = { TextButton(onClick = dismiss) { Text("Shabaash!", color = c.hlText) } },
+            text = { Text(tr("Ab 30 doubts/day, unlimited chat aur drills milenge.", "You now get 30 doubts/day, unlimited chat and drills.") + (billing.expiresAt?.let { "\nValid till ${it.take(10)}" } ?: ""), color = c.text) },
+            confirmButton = { TextButton(onClick = dismiss) { Text(tr("Shabaash!", "Well done!"), color = c.hlText) } },
         )
         is BillingState.Failed -> AlertDialog(
             onDismissRequest = dismiss, containerColor = c.surf,
@@ -348,38 +353,48 @@ fun SettingsScreen(vm: ProfileViewModel, onBack: () -> Unit, onLoggedOut: () -> 
                     Spacer(Modifier.height(10.dp))
                     Text(
                         when (s.theme) {
-                            ThemePref.SYSTEM -> "Phone ki setting follow ho rahi hai — abhi ${if (c.isDark) "Dark" else "Light"}."
-                            ThemePref.LIGHT -> "Light mode hamesha on rahega."
-                            ThemePref.DARK -> "Dark mode hamesha on rahega — raat ki padhai ke liye best."
+                            ThemePref.SYSTEM -> tr("Phone ki setting follow ho rahi hai — abhi ${if (c.isDark) "Dark" else "Light"}.", "Following your phone setting — ${if (c.isDark) "Dark" else "Light"} right now.")
+                            ThemePref.LIGHT -> tr("Light mode hamesha on rahega.", "Light mode will always stay on.")
+                            ThemePref.DARK -> tr("Dark mode hamesha on rahega — raat ki padhai ke liye best.", "Dark mode will always stay on — best for night study.")
                         },
                         style = MaterialTheme.typography.bodySmall, color = c.muted,
                     )
                 }
             }
             Column {
+                SectionLabel(tr("Bhasha", "Language"))
+                SheetCard {
+                    Segmented(listOf(AppLang.HINGLISH to "Hinglish", AppLang.ENGLISH to "English"), s.language, { vm.setLanguage(it) },
+                        icons = listOf(Icons.Outlined.Translate, Icons.Outlined.Language))
+                    Spacer(Modifier.height(10.dp))
+                    Text(tr("App, AI jawab aur current affairs Hinglish me dikhenge.", "The app, AI answers and current affairs will be shown in English."),
+                        style = MaterialTheme.typography.bodySmall, color = c.muted)
+                }
+            }
+            Column {
                 SectionLabel("Notifications")
                 if (!canNotify) {
                     SheetCard(background = c.amSoft, border = c.amSoft, onClick = { ensurePermission() }) {
-                        Text("Notifications band hain", style = MaterialTheme.typography.titleSmall, color = c.text)
-                        Text("Reminders ke liye permission do — tap karo.", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                        Text(tr("Notifications band hain", "Notifications are off"), style = MaterialTheme.typography.titleSmall, color = c.text)
+                        Text(tr("Reminders ke liye permission do — tap karo.", "Tap to allow notifications for reminders."), style = MaterialTheme.typography.bodySmall, color = c.muted)
                     }
                     Spacer(Modifier.height(10.dp))
                 }
                 SheetCard(padding = 14.dp) {
-                    SettingSwitch("Daily study reminder", "Roz %d:%02d %s".format(if (s.reminderHour % 12 == 0) 12 else s.reminderHour % 12, s.reminderMinute, if (s.reminderHour < 12) "AM" else "PM"), s.studyReminder) {
+                    SettingSwitch("Daily study reminder", tr("Roz %d:%02d %s", "Daily at %d:%02d %s").format(if (s.reminderHour % 12 == 0) 12 else s.reminderHour % 12, s.reminderMinute, if (s.reminderHour < 12) "AM" else "PM"), s.studyReminder) {
                         vm.setStudyReminder(it); if (it) ensurePermission()
                     }
                     if (s.studyReminder) {
                         TextButton(onClick = {
                             TimePickerDialog(ctx, { _, h, m -> vm.setReminderTime(h, m) }, s.reminderHour, s.reminderMinute, false).show()
-                        }, contentPadding = PaddingValues(0.dp)) { Text("Time badlo", color = c.hlText) }
+                        }, contentPadding = PaddingValues(0.dp)) { Text(tr("Time badlo", "Change time"), color = c.hlText) }
                     }
                     HorizontalDivider(color = c.border)
-                    SettingSwitch("Current affairs alert", "Capsule publish hote hi (subah)", s.caAlerts) { vm.setCaAlerts(it); if (it) ensurePermission() }
+                    SettingSwitch("Current affairs alert", tr("Capsule publish hote hi (subah)", "As soon as the capsule is published (morning)"), s.caAlerts) { vm.setCaAlerts(it); if (it) ensurePermission() }
                     HorizontalDivider(color = c.border)
-                    SettingSwitch("Streak reminder", "Raat 9 baje agar practice baaki ho", s.streakReminder) { vm.setStreak(it); if (it) ensurePermission() }
+                    SettingSwitch("Streak reminder", tr("Raat 9 baje agar practice baaki ho", "At 9 PM if you haven't practised"), s.streakReminder) { vm.setStreak(it); if (it) ensurePermission() }
                     HorizontalDivider(color = c.border)
-                    SettingSwitch("Mock results & tips", "Har mock ke baad analysis", s.mockTips) { vm.setMockTips(it) }
+                    SettingSwitch("Mock results & tips", tr("Har mock ke baad analysis", "Analysis after every mock"), s.mockTips) { vm.setMockTips(it) }
                 }
             }
             Column {
@@ -389,9 +404,9 @@ fun SettingsScreen(vm: ProfileViewModel, onBack: () -> Unit, onLoggedOut: () -> 
                     listOf(
                         "Target exam" to Exams.label(u?.targetExam).ifBlank { "—" },
                         "Exam date" to (u?.examDate ?: "—"),
-                        "Daily time" to (u?.dailyStudyHours?.let { "$it ghante" } ?: "—"),
+                        "Daily time" to (u?.dailyStudyHours?.let { tr("$it ghante", "$it hours") } ?: "—"),
                         "Account" to (u?.email ?: "—"),
-                        "Active device" to "Ye phone (ek account, ek phone)",
+                        "Active device" to tr("Ye phone (ek account, ek phone)", "This phone (one account, one phone)"),
                     ).forEachIndexed { i, (k, v) ->
                         if (i > 0) HorizontalDivider(color = c.border)
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
@@ -419,8 +434,8 @@ fun SettingsScreen(vm: ProfileViewModel, onBack: () -> Unit, onLoggedOut: () -> 
     }
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false }, containerColor = c.surf,
-        title = { Text("Account delete karein?", color = c.text) },
-        text = { Text("Profile, attempts aur doubts history permanently delete ho jayegi. Ye undo nahi hota. Active Play subscription Play Store se alag se cancel karni hogi.", color = c.text) },
+        title = { Text(tr("Account delete karein?", "Delete account?"), color = c.text) },
+        text = { Text(tr("Profile, attempts aur doubts history permanently delete ho jayegi. Ye undo nahi hota. Active Play subscription Play Store se alag se cancel karni hogi.", "Your profile, attempts and doubt history will be permanently deleted. This can't be undone. Cancel any active Play subscription separately in the Play Store."), color = c.text) },
         confirmButton = { TextButton(onClick = { confirmDelete = false; vm.deleteAccount(onLoggedOut) }) { Text("Delete", color = c.red) } },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel", color = c.muted) } },
     )

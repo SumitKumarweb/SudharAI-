@@ -1,5 +1,6 @@
 package com.sudharai.app.ui.home
 
+import com.sudharai.app.core.tr
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
@@ -79,6 +80,7 @@ fun DashboardScreen(
     onSettings: () -> Unit,
     softUpdateUrl: String?,
     onOpenUpdate: (String) -> Unit,
+    onOpenCa: () -> Unit = {},
 ) {
     val c = AppTheme.colors
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.load() }
@@ -88,8 +90,8 @@ fun DashboardScreen(
     var showUpdate by rememberSaveable { mutableStateOf(softUpdateUrl != null) }
     var openCa by rememberSaveable { mutableIntStateOf(0) }
 
-    if (d == null && err != null) { MessageState("Dashboard load nahi hua", err!!.userMessage, primary = "Retry" to { vm.load() }); return }
-    val dash = d ?: run { LoadingState(); return }
+    if (d == null && err != null) { MessageState(tr("Dashboard load nahi hua", "Couldn't load the dashboard"), err!!.userMessage, primary = "Retry" to { vm.load() }); return }
+    val dash = d ?: run { DashboardSkeleton(); return }
 
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = { vm.load() }) {
         LazyVerticalStaggeredGrid(
@@ -104,7 +106,7 @@ fun DashboardScreen(
                     if (showUpdate && softUpdateUrl != null) {
                         SheetCard(background = c.priSoft, border = c.priSoft, padding = 10.dp) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Naya version available hai", Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = c.text)
+                                Text(tr("Naya version available hai", "A new version is available"), Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = c.text)
                                 TextButton(onClick = { onOpenUpdate(softUpdateUrl) }) { Text("Update", color = c.hlText) }
                                 TextButton(onClick = { showUpdate = false }) { Text("Later", color = c.muted) }
                             }
@@ -116,8 +118,8 @@ fun DashboardScreen(
             item { HeroCard(dash, onStartFix) }
             if (!dash.diagnosticCompleted) item {
                 SheetCard(background = c.priSoft, border = c.hl, onClick = onDiagnostic) {
-                    Text("Pehle 10-min diagnostic do", style = MaterialTheme.typography.titleMedium, color = c.text)
-                    Text("15 sawaal se aapki asli weak spots pata chalengi. +50 XP", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                    Text(tr("Pehle 10-min diagnostic do", "Take the 10-min diagnostic first"), style = MaterialTheme.typography.titleMedium, color = c.text)
+                    Text(tr("15 sawaal se aapki asli weak spots pata chalengi. +50 XP", "15 questions reveal your real weak spots. +50 XP"), style = MaterialTheme.typography.bodySmall, color = c.muted)
                 }
             }
             dash.challenge?.let { ch -> item { ChallengeCard(ch) { onChallenge(ch.topic) } } }
@@ -126,7 +128,7 @@ fun DashboardScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         StatTile("Accuracy", dash.accuracy?.let { "${it.toInt()}%" } ?: "—", "overall", c.em, Modifier.weight(1f))
                         StatTile("Solved", "${dash.solved}", "questions", c.text, Modifier.weight(1f))
-                        StatTile("Is hafte", formatDuration(dash.weekStudySec), "study time", c.hlText, Modifier.weight(1f))
+                        StatTile(tr("Is hafte", "This week"), formatDuration(dash.weekStudySec), "study time", c.hlText, Modifier.weight(1f))
                     }
                     StreakCard(dash)
                 }
@@ -141,18 +143,18 @@ fun DashboardScreen(
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickAction(Icons.Outlined.Timer, "Mock test", "Full timer · landscape", c.text, c.surf2, Modifier.weight(1f), onMock)
-                    QuickAction(Icons.Outlined.Forum, "Doubts", "${dash.doubtsLeft} photo left · chat", c.em, c.emSoft, Modifier.weight(1f), onDoubts)
+                    QuickAction(Icons.Outlined.Forum, "Doubts", tr("${dash.doubtsLeft} photo left · chat", "${dash.doubtsLeft} photos left · chat"), c.em, c.emSoft, Modifier.weight(1f), onDoubts)
                 }
             }
             item {
                 SheetCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("High-yield current affairs", style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f))
-                        dash.caCapsuleDate?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.muted) }
+                        Text(tr("Aaj ke current affairs", "Today's current affairs"), style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f))
+                        TextButton(onClick = onOpenCa) { Text(tr("Sab dekho + quiz", "See all + quiz"), color = c.hlText) }
                     }
                     if (dash.highYieldCA.isEmpty()) {
                         Spacer(Modifier.height(8.dp))
-                        Text("Aaj ka capsule abhi publish nahi hua. Shaam tak check karo.", color = c.muted, style = MaterialTheme.typography.bodyMedium)
+                        Text(tr("Aaj ka capsule abhi publish nahi hua. Shaam tak check karo.", "Today's capsule isn't published yet. Check back later today."), color = c.muted, style = MaterialTheme.typography.bodyMedium)
                     }
                     dash.highYieldCA.take(5).forEachIndexed { i, ca ->
                         if (i > 0) HorizontalDivider(color = c.border)
@@ -169,7 +171,7 @@ private fun HomeHeader(d: DashboardDto, onNotifications: () -> Unit, onSettings:
     val c = AppTheme.colors
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("Namaste, ${d.greetingName.substringBefore(' ')}", style = MaterialTheme.typography.headlineSmall, color = c.text)
+            Text(tr("Namaste, ${d.greetingName.substringBefore(' ')}", "Hi, ${d.greetingName.substringBefore(' ')}"), style = MaterialTheme.typography.headlineSmall, color = c.text)
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Pill("Lv ${d.level.level}", c.onBtn, c.priBtn)
@@ -208,8 +210,8 @@ private fun HeroCard(d: DashboardDto, onStartFix: (String?) -> Unit) {
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text((Exams.label(d.targetExam).ifBlank { "SSC" } + " Tier-1").uppercase(), color = Brand.Marigold, style = MaterialTheme.typography.labelSmall)
-                    Text(d.daysToExam?.let { "$it din baaki" } ?: "Exam date set karo", fontFamily = Display, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, color = Brand.Cream)
-                    Text("Aaj study: ${formatDuration(d.studySecToday)} · Target ${d.studyTargetSec / 3600}h", color = Brand.Cream.copy(alpha = .8f), style = MaterialTheme.typography.bodySmall)
+                    Text(d.daysToExam?.let { tr("$it din baaki", "$it days left") } ?: tr("Exam date set karo", "Set your exam date"), fontFamily = Display, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, color = Brand.Cream)
+                    Text(tr("Aaj study: ${formatDuration(d.studySecToday)} · Target ${d.studyTargetSec / 3600}h", "Studied today: ${formatDuration(d.studySecToday)} · Target ${d.studyTargetSec / 3600}h"), color = Brand.Cream.copy(alpha = .8f), style = MaterialTheme.typography.bodySmall)
                 }
             }
             Button(
@@ -238,9 +240,9 @@ private fun ChallengeCard(ch: ChallengeDto, onAccept: () -> Unit) {
         IconBadge(if (ch.done) Icons.Outlined.Check else Icons.Outlined.EmojiEvents, Brand.Ink, c.hl, 44.dp, 22.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text("AAJ KA CHALLENGE", style = MaterialTheme.typography.labelSmall, color = c.hlText)
+            Text(tr("AAJ KA CHALLENGE", "TODAY'S CHALLENGE"), style = MaterialTheme.typography.labelSmall, color = c.hlText)
             Text(if (ch.done) "Challenge cleared! +${ch.rewardXp} XP" else ch.title, style = MaterialTheme.typography.titleSmall, color = c.text)
-            Text(if (ch.done) "Kal naya challenge milega" else ch.subtitle, style = MaterialTheme.typography.bodySmall, color = c.muted)
+            Text(if (ch.done) tr("Kal naya challenge milega", "A new challenge comes tomorrow") else ch.subtitle, style = MaterialTheme.typography.bodySmall, color = c.muted)
         }
         if (!ch.done) {
             Button(onClick = onAccept, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = c.priBtn, contentColor = c.onBtn), contentPadding = PaddingValues(horizontal = 14.dp)) {
@@ -263,8 +265,8 @@ private fun StreakCard(d: DashboardDto) {
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(if (d.streakDays > 0) "${d.streakDays}-day streak" else "Streak shuru karo", style = MaterialTheme.typography.titleSmall, color = c.text)
-                Text("Best: ${d.bestStreak} din", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                Text(if (d.streakDays > 0) "${d.streakDays}-day streak" else tr("Streak shuru karo", "Start a streak"), style = MaterialTheme.typography.titleSmall, color = c.text)
+                Text(tr("Best: ${d.bestStreak} din", "Best: ${d.bestStreak} days"), style = MaterialTheme.typography.bodySmall, color = c.muted)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 days.forEachIndexed { i, day ->
@@ -283,8 +285,8 @@ private fun StreakCard(d: DashboardDto) {
 private fun MistakeCard(m: MistakeShareDto) {
     val c = AppTheme.colors
     SheetCard {
-        Text("Galti kahan ho rahi hai?", style = MaterialTheme.typography.titleMedium, color = c.text)
-        Text(if (m.total == 0) "Abhi data nahi — kuch practice karo" else "Last 7 din · ${m.total} galtiyan", style = MaterialTheme.typography.bodySmall, color = c.muted)
+        Text(tr("Galti kahan ho rahi hai?", "Where are mistakes happening?"), style = MaterialTheme.typography.titleMedium, color = c.text)
+        Text(if (m.total == 0) tr("Abhi data nahi — kuch practice karo", "No data yet — do some practice") else tr("Last 7 din · ${m.total} galtiyan", "Last 7 days · ${m.total} mistakes"), style = MaterialTheme.typography.bodySmall, color = c.muted)
         Spacer(Modifier.height(12.dp))
         val total = m.total.coerceAtLeast(1).toFloat()
         Row(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(8.dp)).background(c.surf2), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -294,9 +296,9 @@ private fun MistakeCard(m: MistakeShareDto) {
         }
         Spacer(Modifier.height(10.dp))
         listOf(
-            Triple("Concept Gap", "concept clear nahi", m.conceptGap to c.red),
-            Triple("Calculation Trap", "jaldi me galti", m.calculationTrap to c.am),
-            Triple("Time Trap", "time zyada", m.timeTrap to c.pl),
+            Triple("Concept Gap", tr("concept clear nahi", "concept not clear"), m.conceptGap to c.red),
+            Triple("Calculation Trap", tr("jaldi me galti", "rushed mistake"), m.calculationTrap to c.am),
+            Triple("Time Trap", tr("time zyada", "took too long"), m.timeTrap to c.pl),
         ).forEach { (label, hint, pair) ->
             Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(10.dp).background(pair.second, RoundedCornerShape(3.dp)))
@@ -352,7 +354,7 @@ private fun CaRow(ca: CaItemDto, open: Boolean, onToggle: () -> Unit) {
             Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.Top) {
                 Pill(ca.priority, if (high) c.red else c.am, if (high) c.redSoft else c.amSoft)
                 Spacer(Modifier.width(10.dp))
-                Text(ca.headlineHinglish, style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.weight(1f))
+                Text(ca.title, style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.weight(1f))
                 Text(if (open) "Hide" else "GK", color = c.hlText, style = MaterialTheme.typography.labelMedium)
             }
         }
@@ -408,9 +410,9 @@ fun NotificationsScreen(vm: NotificationsViewModel, onBack: () -> Unit, onOpen: 
             ChoiceChip("Exam & CA", filter == "exam", { filter = "exam" })
         }
         when {
-            items == null && error != null -> MessageState("Load nahi hua", error!!, primary = "Retry" to { vm.load() })
-            items == null -> LoadingState()
-            list.isEmpty() -> MessageState("Sab padh liya!", "Naye updates yahan dikhenge.", icon = Icons.Outlined.DoneAll)
+            items == null && error != null -> MessageState(tr("Load nahi hua", "Couldn't load"), error!!, primary = "Retry" to { vm.load() })
+            items == null -> ListSkeleton(6, header = false)
+            list.isEmpty() -> MessageState(tr("Sab padh liya!", "All caught up!"), tr("Naye updates yahan dikhenge.", "New updates will show up here."), icon = Icons.Outlined.DoneAll)
             else -> androidx.compose.foundation.lazy.LazyColumn(
                 contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -499,7 +501,7 @@ fun PracticeScreen(vm: PracticeViewModel, onDailyFix: () -> Unit, onChallenge: (
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Daily Fix", style = MaterialTheme.typography.titleMedium, color = c.text)
-                        Text("Weak topics se 10 PYQ-twins · ~10 min", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                        Text(tr("Weak topics se 10 PYQ-twins · ~10 min", "10 PYQ-twins from your weak topics · ~10 min"), style = MaterialTheme.typography.bodySmall, color = c.muted)
                     }
                     Button(onClick = onDailyFix, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = c.priBtn, contentColor = c.onBtn)) { Text("Start", fontWeight = FontWeight.Bold) }
                 }
@@ -508,7 +510,7 @@ fun PracticeScreen(vm: PracticeViewModel, onDailyFix: () -> Unit, onChallenge: (
         dash?.challenge?.let { ch -> if (!ch.done) item { ChallengeCard(ch) { onChallenge(ch.topic) } } }
         item(span = StaggeredGridItemSpan.FullLine) { Text("Mock Lab", style = MaterialTheme.typography.titleMedium, color = c.text) }
         error?.let { item(span = StaggeredGridItemSpan.FullLine) { Text(it, color = c.red, style = MaterialTheme.typography.bodySmall) } }
-        if (mocks == null) item(span = StaggeredGridItemSpan.FullLine) { LinearProgressIndicator(Modifier.fillMaxWidth(), color = c.hl) }
+        if (mocks == null) item(span = StaggeredGridItemSpan.FullLine) { InlineSkeleton(3) }
         mocks.orEmpty().forEach { m ->
             item {
                 SheetCard(onClick = { if (m.locked) onUpgrade() else onMock(m.mockId, m.title) }, padding = 14.dp) {
@@ -537,7 +539,7 @@ fun PracticeScreen(vm: PracticeViewModel, onDailyFix: () -> Unit, onChallenge: (
                             SheetCard(Modifier.weight(1f), onClick = { onDrill(topic) }, padding = 12.dp) {
                                 Text(topic, style = MaterialTheme.typography.titleSmall, color = c.text, maxLines = 1)
                                 ProgressBar(mastery ?: 0f, color, Modifier.padding(vertical = 8.dp), height = 5.dp)
-                                Text(mastery?.let { "${(it * 100).toInt()}% mastery" } ?: "Abhi try nahi kiya", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                                Text(mastery?.let { "${(it * 100).toInt()}% mastery" } ?: tr("Abhi try nahi kiya", "Not tried yet"), style = MaterialTheme.typography.bodySmall, color = c.muted)
                             }
                         }
                         if (row.size == 1) Spacer(Modifier.weight(1f))

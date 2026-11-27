@@ -99,6 +99,9 @@ class StudyRepository(
     suspend fun dashboard() = apiCall { api.dashboard() }
     suspend fun mocks() = apiCall { api.mocks() }
     suspend fun profileStats() = apiCall { api.profileStats() }
+    suspend fun currentAffairs(date: String? = null) = apiCall { api.currentAffairs(date) }
+    suspend fun reportCa(dateKey: String, itemId: String, mcqId: String?, reason: String, comment: String?) =
+        apiCall { api.reportCa(CaReportRequest(dateKey, itemId, mcqId, reason, comment)) }
     suspend fun notifications() = apiCall { api.notifications() }
     suspend fun markRead(ids: List<String>, all: Boolean = false) = apiCall { api.markNotificationsRead(MarkReadRequest(ids, all)) }
 

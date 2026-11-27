@@ -2,7 +2,7 @@ import { MongoClient, type Db, type Document } from "mongodb";
 import { env } from "./env";
 import type {
   AdminDoc, AiUsageLog, AppConfigDoc, AttemptDoc, AuditLogDoc, DailyCaDoc, DoubtCacheDoc, DoubtDoc,
-  MockDoc, NotificationDoc, NotificationReadDoc, PaymentOrderDoc, QuestionDoc, ReportDoc, TestSessionDoc, UserDoc,
+  MockDoc, CaReportDoc, NotificationDoc, NotificationReadDoc, PaymentOrderDoc, QuestionDoc, ReportDoc, TestSessionDoc, UserDoc,
 } from "./types";
 
 // One pooled client per server process (survives Next.js dev hot reloads).
@@ -40,6 +40,7 @@ export const C = {
   audit: () => col<AuditLogDoc>("admin_audit_logs"),
   reports: () => col<ReportDoc>("question_reports"),
   notifications: () => col<NotificationDoc>("notifications"),
+  caReports: () => col<CaReportDoc>("ca_reports"),
   notifReads: () => col<NotificationReadDoc>("notification_reads"),
   idempotency: () => col<{ key: string; scope: string; status: number; body: unknown; createdAt: Date }>("idempotency_keys"),
   deletionRequests: () => col<{ email: string; reason?: string; createdAt: Date; status: "OPEN" | "DONE" }>("deletion_requests"),

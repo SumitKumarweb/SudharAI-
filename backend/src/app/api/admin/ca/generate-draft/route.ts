@@ -30,11 +30,15 @@ export const POST = route(async (req) => {
     const items = data.items.map((it) => ({
       id: id("ca", 5),
       priority: it.priority,
+      category: it.category,
       headlineHinglish: it.headlineHinglish,
+      headlineEnglish: it.headlineEnglish,
+      summaryHinglish: it.summaryHinglish,
+      summaryEnglish: it.summaryEnglish,
       staticGkNotes: it.staticGkNotes,
       sourceText: bullets[it.sourceIndex - 1] ?? "",
       sourceUrl: b.sourceUrl ?? null,
-      mcqs: it.mcqs,
+      mcqs: it.mcqs.map((m) => ({ ...m, id: id("cq", 5) })),
     }));
     return json({ success: true, draft: { dateKey: istDateKey(), items }, escalated });
   } catch (e) {

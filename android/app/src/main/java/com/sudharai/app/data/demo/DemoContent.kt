@@ -200,18 +200,5 @@ object DemoContent {
     )
 
     /** Sample capsule. Headlines are placeholders; the Static GK lines are stable facts. */
-    val caItems = listOf(
-        CaItemDto(
-            "ca_1", "HIGH", "[Sample] RBI ki Monetary Policy Committee ne repo rate review kiya",
-            listOf("RBI sthapana: 1 April 1935 (RBI Act, 1934)", "RBI headquarters: Mumbai", "MPC members: 6 (RBI Governor chair karte hain)"),
-        ),
-        CaItemDto(
-            "ca_2", "HIGH", "[Sample] ISRO ne Sriharikota se naya earth observation satellite launch kiya",
-            listOf("ISRO sthapana: 15 August 1969, HQ Bengaluru", "Satish Dhawan Space Centre, Sriharikota (Andhra Pradesh)"),
-        ),
-        CaItemDto(
-            "ca_3", "MEDIUM", "[Sample] Namami Gange mission ke tahat naye projects ka review",
-            listOf("Namami Gange programme: 2014 me approve hua", "Ganga: India ki sabse lambi nadi; Gangotri glacier se udgam"),
-        ),
-    )
+    val caItems: List<CaItemDto> get() = DemoCa.day(0)
 }

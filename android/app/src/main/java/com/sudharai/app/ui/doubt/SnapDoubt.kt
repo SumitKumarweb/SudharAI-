@@ -1,5 +1,6 @@
 package com.sudharai.app.ui.doubt
 
+import com.sudharai.app.core.tr
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
@@ -83,8 +84,8 @@ data class ChatMsg(
 enum class DoubtMode { PHOTO, CHAT }
 
 val Subjects = listOf("Quantitative Aptitude", "Reasoning", "English", "General Awareness")
-private val CHIPS_START = listOf("Percentage ki short trick?", "Time & Work kaise karu?", "Mera weak topic kya hai?", "Similar question do")
-private val CHIPS_FOLLOW = listOf("Aur aasaan karo", "Similar question do", "Short trick?")
+private fun chipsStart() = listOf(tr("Percentage ki short trick?", "Short trick for percentage?"), tr("Time & Work kaise karu?", "How do I solve Time & Work?"), tr("Mera weak topic kya hai?", "What is my weak topic?"), tr("Similar question do", "Give a similar question"))
+private fun chipsFollow() = listOf(tr("Aur aasaan karo", "Explain more simply"), tr("Similar question do", "Give a similar question"), "Short trick?")
 
 class DoubtsViewModel(private val c: AppContainer) : ViewModel() {
     val mode = MutableStateFlow(DoubtMode.PHOTO)
@@ -92,9 +93,9 @@ class DoubtsViewModel(private val c: AppContainer) : ViewModel() {
     val subject = MutableStateFlow(Subjects[0])
     val quota = MutableStateFlow<Pair<Int, Int>?>(null)
 
-    val chat = MutableStateFlow(listOf(ChatMsg(fromUser = false, text = "Namaste! Koi bhi doubt poocho — type karo ya question ki photo bhejo. Main Hinglish me step-by-step samjhaunga.")))
+    val chat = MutableStateFlow(listOf(ChatMsg(fromUser = false, text = tr("Namaste! Koi bhi doubt poocho — type karo ya question ki photo bhejo. Main Hinglish me step-by-step samjhaunga.", "Hi! Ask any doubt — type it or send a photo of the question. I'll explain it step by step."))))
     val typing = MutableStateFlow(false)
-    val chips = MutableStateFlow(CHIPS_START)
+    val chips = MutableStateFlow(chipsStart())
     val chatQuota = MutableStateFlow<Pair<Int, Int>?>(null)
     val chatError = MutableStateFlow<String?>(null)
 
@@ -105,9 +106,9 @@ class DoubtsViewModel(private val c: AppContainer) : ViewModel() {
     // ---- Photo mode ----
     fun solve(context: Context, uri: Uri) {
         viewModelScope.launch {
-            state.value = DoubtState.Processing("Photo compress ho rahi hai...")
+            state.value = DoubtState.Processing(tr("Photo compress ho rahi hai...", "Compressing photo..."))
             val img = runCatching { ImageTools.prepare(context, uri) }.getOrElse {
-                state.value = DoubtState.Failed(AppError.Unreadable("Photo read nahi hui. Dobara try karo.")); return@launch
+                state.value = DoubtState.Failed(AppError.Unreadable(tr("Photo read nahi hui. Dobara try karo.", "Couldn't read the photo. Please try again."))); return@launch
             }
             state.value = DoubtState.Processing("Reading question & finding PYQ pattern...")
             val ocr = ImageTools.ocr(img.bitmap)
@@ -140,8 +141,8 @@ class DoubtsViewModel(private val c: AppContainer) : ViewModel() {
         val s = state.value as? DoubtState.Solved ?: return
         mode.value = DoubtMode.CHAT
         chat.value = chat.value + ChatMsg(fromUser = true, photoCaption = s.res.extractedText) +
-            ChatMsg(fromUser = false, text = "Ye wahi question hai jo aapne abhi solve karwaya. Kis step pe confusion hai — 1, 2 ya 3? Ya short trick chahiye?")
-        chips.value = listOf("Step 2 samajh nahi aaya", "Short trick?", "Similar question do")
+            ChatMsg(fromUser = false, text = tr("Ye wahi question hai jo aapne abhi solve karwaya. Kis step pe confusion hai — 1, 2 ya 3? Ya short trick chahiye?", "This is the question you just solved. Which step is confusing — 1, 2 or 3? Or do you want a short trick?"))
+        chips.value = listOf(tr("Step 2 samajh nahi aaya", "I didn't get step 2"), "Short trick?", tr("Similar question do", "Give a similar question"))
     }
 
     // ---- Chat mode ----
@@ -160,7 +161,7 @@ class DoubtsViewModel(private val c: AppContainer) : ViewModel() {
     fun sendPhoto(context: Context, uri: Uri) {
         if (typing.value) return
         viewModelScope.launch {
-            val img = runCatching { ImageTools.prepare(context, uri) }.getOrElse { chatError.value = "Photo read nahi hui."; return@launch }
+            val img = runCatching { ImageTools.prepare(context, uri) }.getOrElse { chatError.value = tr("Photo read nahi hui.", "Couldn't read the photo."); return@launch }
             val ocr = ImageTools.ocr(img.bitmap)
             val thumb = Bitmap.createScaledBitmap(img.bitmap, 440, (440f * img.bitmap.height / img.bitmap.width).toInt().coerceIn(120, 700), true)
             if (thumb !== img.bitmap) img.bitmap.recycle()
@@ -177,7 +178,7 @@ class DoubtsViewModel(private val c: AppContainer) : ViewModel() {
                 .onSuccess { r ->
                     chat.value = chat.value + ChatMsg(fromUser = false, text = r.reply.text, steps = r.reply.steps)
                     chatQuota.value = r.quota.used to r.quota.limit
-                    chips.value = CHIPS_FOLLOW
+                    chips.value = chipsFollow()
                 }
                 .onFailure { e ->
                     chat.value = chat.value + ChatMsg(fromUser = false, text = e.appError.userMessage, failed = true)
@@ -197,7 +198,7 @@ fun DoubtsScreen(vm: DoubtsViewModel, onUpgrade: () -> Unit) {
         Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Doubt Solver", style = MaterialTheme.typography.headlineSmall, color = c.text, modifier = Modifier.weight(1f))
-                if (mode == DoubtMode.PHOTO) quota?.let { (u, l) -> Pill("$u / $l photos aaj", if (u >= l) c.red else c.em, if (u >= l) c.redSoft else c.emSoft) }
+                if (mode == DoubtMode.PHOTO) quota?.let { (u, l) -> Pill(tr("$u / $l photos aaj", "$u / $l photos today"), if (u >= l) c.red else c.em, if (u >= l) c.redSoft else c.emSoft) }
                 else chatQuota?.let { (u, l) -> Pill(if (l >= 200) "Unlimited chat" else "${(l - u).coerceAtLeast(0)} msgs left", if (u >= l) c.red else c.em, if (u >= l) c.redSoft else c.emSoft) }
             }
             Segmented(listOf(DoubtMode.PHOTO to "Photo", DoubtMode.CHAT to "Chat"), mode, { vm.mode.value = it }, icons = listOf(Icons.Outlined.CameraAlt, Icons.Outlined.Forum))
@@ -215,7 +216,7 @@ private fun rememberCropper(onUri: (Uri) -> Unit): () -> Unit {
                 uri = null,
                 cropImageOptions = CropImageOptions(
                     imageSourceIncludeCamera = true, imageSourceIncludeGallery = true,
-                    guidelines = CropImageView.Guidelines.ON, activityTitle = "Sirf ek question crop karo",
+                    guidelines = CropImageView.Guidelines.ON, activityTitle = tr("Sirf ek question crop karo", "Crop just one question"),
                     cropMenuCropButtonTitle = "Solve", outputRequestWidth = ImageTools.MAX_WIDTH, outputRequestHeight = ImageTools.MAX_WIDTH * 2,
                     outputRequestSizeOptions = CropImageView.RequestSizeOptions.RESIZE_INSIDE,
                 ),
@@ -239,10 +240,10 @@ private fun PhotoMode(vm: DoubtsViewModel, onUpgrade: () -> Unit) {
                 }
                 Box(Modifier.fillMaxWidth().height(280.dp).clip(RoundedCornerShape(22.dp)).background(Brand.Ink), contentAlignment = Alignment.Center) {
                     Box(Modifier.fillMaxWidth(.76f).fillMaxHeight(.64f).border(2.dp, Brand.Cream.copy(alpha = .5f), RoundedCornerShape(14.dp)))
-                    Text("Sirf ek question frame ke andar rakho", color = Brand.Cream, style = MaterialTheme.typography.bodyMedium)
+                    Text(tr("Sirf ek question frame ke andar rakho", "Keep just one question inside the frame"), color = Brand.Cream, style = MaterialTheme.typography.bodyMedium)
                 }
                 PrimaryButton("Camera / Gallery", openCamera, icon = Icons.Outlined.CameraAlt)
-                Text("Blurry photo pe quota deduct nahi hota. Follow-up sawaal Chat me poocho.", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                Text(tr("Blurry photo pe quota deduct nahi hota. Follow-up sawaal Chat me poocho.", "Blurry photos don't use your quota. Ask follow-ups in Chat."), style = MaterialTheme.typography.bodySmall, color = c.muted)
             }
             is DoubtState.Processing -> {
                 val t = rememberInfiniteTransition(label = "scan")
@@ -255,18 +256,18 @@ private fun PhotoMode(vm: DoubtsViewModel, onUpgrade: () -> Unit) {
             is DoubtState.Failed -> {
                 val quotaHit = s.error is AppError.QuotaExceeded
                 SheetCard(background = if (quotaHit) c.amSoft else c.redSoft, border = Color.Transparent) {
-                    Text(if (quotaHit) "Aaj ke photo doubts khatam" else "Solve nahi hua", style = MaterialTheme.typography.titleMedium, color = c.text)
+                    Text(if (quotaHit) tr("Aaj ke photo doubts khatam", "Today's photo doubts are used up") else tr("Solve nahi hua", "Couldn't solve it"), style = MaterialTheme.typography.titleMedium, color = c.text)
                     Text(s.error.userMessage, style = MaterialTheme.typography.bodyMedium, color = c.text)
-                    if (quotaHit) Text("Tab tak Chat me type karke poocho — wo alag limit hai.", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                    if (quotaHit) Text(tr("Tab tak Chat me type karke poocho — wo alag limit hai.", "Meanwhile, type it in Chat — that has a separate limit."), style = MaterialTheme.typography.bodySmall, color = c.muted)
                 }
                 if (quotaHit) PrimaryButton("Upgrade to Pro Pass", onUpgrade) else PrimaryButton("Try again", { vm.reset(); openCamera() })
-                SecondaryButton(if (quotaHit) "Chat me poocho" else "Back", { if (quotaHit) { vm.reset(); vm.mode.value = DoubtMode.CHAT } else vm.reset() }, Modifier.fillMaxWidth())
+                SecondaryButton(if (quotaHit) tr("Chat me poocho", "Ask in Chat") else "Back", { if (quotaHit) { vm.reset(); vm.mode.value = DoubtMode.CHAT } else vm.reset() }, Modifier.fillMaxWidth())
             }
             is DoubtState.Solved -> {
                 SheetCard(background = c.surf2, border = c.surf2) {
                     Text("Question", style = MaterialTheme.typography.bodySmall, color = c.muted)
                     Text(s.res.extractedText, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = c.text)
-                    if (s.res.cacheHit) Text("Instant · pehle solve hua question", style = MaterialTheme.typography.bodySmall, color = c.em)
+                    if (s.res.cacheHit) Text(tr("Instant · pehle solve hua question", "Instant · solved before"), style = MaterialTheme.typography.bodySmall, color = c.em)
                 }
                 s.res.steps.forEachIndexed { i, step ->
                     val n = i + 1
@@ -277,7 +278,7 @@ private fun PhotoMode(vm: DoubtsViewModel, onUpgrade: () -> Unit) {
                         Spacer(Modifier.height(10.dp))
                         val easy = s.easier[n]
                         if (easy != null) Text(easy, style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.fillMaxWidth().background(c.emSoft, RoundedCornerShape(12.dp)).padding(12.dp))
-                        else SecondaryButton(if (s.loadingStep == n) "Samjha rahe hain..." else "Explain step easier", { vm.explainEasier(n) }, enabled = s.loadingStep == null)
+                        else SecondaryButton(if (s.loadingStep == n) tr("Samjha rahe hain...", "Explaining...") else "Explain step easier", { vm.explainEasier(n) }, enabled = s.loadingStep == null)
                     }
                 }
                 s.stepError?.let { Text(it, color = c.red) }
@@ -290,8 +291,8 @@ private fun PhotoMode(vm: DoubtsViewModel, onUpgrade: () -> Unit) {
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = c.text)
                     }
                 }
-                SecondaryButton("Is question pe chat me poocho", { vm.askInChat() }, Modifier.fillMaxWidth(), icon = Icons.Outlined.Forum)
-                PrimaryButton("Naya doubt", { vm.reset(); openCamera() })
+                SecondaryButton(tr("Is question pe chat me poocho", "Ask about this question in Chat"), { vm.askInChat() }, Modifier.fillMaxWidth(), icon = Icons.Outlined.Forum)
+                PrimaryButton(tr("Naya doubt", "New doubt"), { vm.reset(); openCamera() })
             }
         }
     }
@@ -325,12 +326,12 @@ private fun ChatMode(vm: DoubtsViewModel) {
         HorizontalDivider(color = c.border)
         Row(Modifier.fillMaxWidth().background(c.bg).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(onClick = attachPhoto, enabled = !typing, shape = CircleShape, color = c.surf, border = BorderStroke(1.dp, c.border), modifier = Modifier.size(46.dp)) {
-                Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.CameraAlt, "Question ki photo bhejo", tint = c.text) }
+                Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.CameraAlt, tr("Question ki photo bhejo", "Send a photo of the question"), tint = c.text) }
             }
             Spacer(Modifier.width(8.dp))
             OutlinedTextField(
                 value = input, onValueChange = { if (it.length <= 500) input = it },
-                placeholder = { Text("Doubt likho… Hinglish chalega", color = c.muted) },
+                placeholder = { Text(tr("Doubt likho… Hinglish chalega", "Type your doubt…"), color = c.muted) },
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(24.dp), maxLines = 4,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { send(input) }),
@@ -403,7 +404,7 @@ private fun Bubble(m: ChatMsg) {
 private fun TypingBubble() {
     val c = AppTheme.colors
     val t = rememberInfiniteTransition(label = "dots")
-    Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.semantics { contentDescription = "Mentor likh raha hai" }) {
+    Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.semantics { contentDescription = tr("Mentor likh raha hai", "Mentor is typing") }) {
         Avatar(); Spacer(Modifier.width(8.dp))
         Row(Modifier.background(c.surf, RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp)).border(1.dp, c.border, RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp)).padding(horizontal = 14.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             repeat(3) { i ->

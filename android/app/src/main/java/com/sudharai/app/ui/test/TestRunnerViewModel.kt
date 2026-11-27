@@ -1,5 +1,6 @@
 package com.sudharai.app.ui.test
 
+import com.sudharai.app.core.tr
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sudharai.app.AppContainer
@@ -86,7 +87,7 @@ class TestRunnerViewModel(
             c.study.load(kind, topic, mockId)
                 .onSuccess { res ->
                     if (res.questions.isEmpty()) {
-                        _state.value = RunnerState.Failed(AppError.Unknown("Abhi is topic ke questions available nahi hain."))
+                        _state.value = RunnerState.Failed(AppError.Unknown(tr("Abhi is topic ke questions available nahi hain.", "No questions available for this topic yet.")))
                         return@onSuccess
                     }
                     sessionId = res.sessionId
@@ -182,7 +183,7 @@ class TestRunnerViewModel(
     fun report(questionId: String, reason: String, comment: String?, onDone: (String) -> Unit) {
         viewModelScope.launch {
             c.study.report(questionId, reason, comment)
-                .onSuccess { onDone("Report mil gaya. Team check karegi, thanks!") }
+                .onSuccess { onDone(tr("Report mil gaya. Team check karegi, thanks!", "Report received. Our team will check it, thanks!")) }
                 .onFailure { onDone(it.appError.userMessage) }
         }
     }
