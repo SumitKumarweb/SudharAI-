@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.sudharai.app.AppContainer
 import com.sudharai.app.data.remote.*
 import com.sudharai.app.data.repo.TestKind
+import com.sudharai.app.sync.Reminders
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +24,7 @@ data class SavedProgress(
     val questions: List<QuestionDto>,
     val answers: Map<String, Int> = emptyMap(),
     val timeSpent: Map<String, Int> = emptyMap(),
+    val marked: Set<String> = emptySet(),
     val index: Int = 0,
     val remainingSec: Int? = null,
     val savedAt: Long = System.currentTimeMillis(),
@@ -36,20 +38,22 @@ sealed interface RunnerState {
         val index: Int,
         val answers: Map<String, Int>,
         val timeSpent: Map<String, Int>,
-        val remainingSec: Int?,  // whole-test countdown (mocks/diagnostic)
+        val marked: Set<String>,
+        val remainingSec: Int?,  // whole-test countdown (mock / diagnostic / challenge)
         val submitting: Boolean = false,
         val submitError: String? = null,
     ) : RunnerState {
         val current get() = questions[index]
         val answeredCount get() = answers.size
+        val totalElapsed get() = timeSpent.values.sum()
     }
     data class Done(val result: SubmitResponse, val questions: List<QuestionDto>, val gradedOffline: Boolean) : RunnerState
 }
 
-/** One runner for Diagnostic, Daily Fix, Weak Drill and AI Mocks (PRD Screen 6). */
+/** One runner for Diagnostic, Daily Fix, Weak Drill, Challenge and AI Mocks. */
 class TestRunnerViewModel(
     private val c: AppContainer,
-    private val kind: TestKind,
+    val kind: TestKind,
     private val topic: String?,
     private val mockId: String?,
 ) : ViewModel() {
@@ -71,12 +75,11 @@ class TestRunnerViewModel(
     fun load() {
         viewModelScope.launch {
             _state.value = RunnerState.Loading
-            // Resume an unfinished attempt (auto-saved on every tap) if it is from the last 24h.
             c.study.loadProgress(progressKey)?.let { saved ->
                 val p = runCatching { ApiJson.decodeFromString<SavedProgress>(saved.json) }.getOrNull()
                 if (p != null && System.currentTimeMillis() - p.savedAt < 24 * 3600_000L && p.questions.isNotEmpty()) {
                     sessionId = p.sessionId; clientSubmissionId = p.clientSubmissionId
-                    _state.value = RunnerState.Running(p.questions, p.index.coerceIn(0, p.questions.lastIndex), p.answers, p.timeSpent, p.remainingSec)
+                    _state.value = RunnerState.Running(p.questions, p.index.coerceIn(0, p.questions.lastIndex), p.answers, p.timeSpent, p.marked, p.remainingSec)
                     startTicker(); return@launch
                 }
             }
@@ -87,8 +90,8 @@ class TestRunnerViewModel(
                         return@onSuccess
                     }
                     sessionId = res.sessionId
-                    val total = res.durationSec ?: if (kind == TestKind.DIAGNOSTIC) 600 else null
-                    _state.value = RunnerState.Running(res.questions, 0, emptyMap(), emptyMap(), total)
+                    val total = res.durationSec ?: when (kind) { TestKind.DIAGNOSTIC -> 600; TestKind.CHALLENGE -> 180; else -> null }
+                    _state.value = RunnerState.Running(res.questions, 0, emptyMap(), emptyMap(), emptySet(), total)
                     persist(); startTicker()
                 }
                 .onFailure { _state.value = RunnerState.Failed(it.appError) }
@@ -98,6 +101,7 @@ class TestRunnerViewModel(
     private fun startTicker() {
         ticker?.cancel()
         ticker = viewModelScope.launch {
+            var n = 0
             while (isActive) {
                 delay(1000)
                 var timeUp = false
@@ -109,22 +113,28 @@ class TestRunnerViewModel(
                     s.copy(timeSpent = s.timeSpent + (qid to (s.timeSpent[qid] ?: 0) + 1), remainingSec = rem)
                 }
                 if (timeUp) { submit(); break }
-                // light periodic autosave so timers survive process death
-                val s = _state.value
-                if (s is RunnerState.Running && (s.timeSpent.values.sum() % 10 == 0)) persist()
+                if (++n % 10 == 0) persist()
             }
         }
     }
 
     fun select(option: Int) {
-        _state.update { s ->
-            if (s is RunnerState.Running) s.copy(answers = s.answers + (s.current.questionId to option)) else s
-        }
+        _state.update { s -> if (s is RunnerState.Running) s.copy(answers = s.answers + (s.current.questionId to option)) else s }
         persist()
     }
 
     fun clearAnswer() {
         _state.update { s -> if (s is RunnerState.Running) s.copy(answers = s.answers - s.current.questionId) else s }
+        persist()
+    }
+
+    fun toggleMark() {
+        _state.update { s ->
+            if (s is RunnerState.Running) {
+                val id = s.current.questionId
+                s.copy(marked = if (id in s.marked) s.marked - id else s.marked + id)
+            } else s
+        }
         persist()
     }
 
@@ -135,7 +145,7 @@ class TestRunnerViewModel(
 
     private fun persist() {
         val s = _state.value as? RunnerState.Running ?: return
-        val p = SavedProgress(sessionId, clientSubmissionId, s.questions, s.answers, s.timeSpent, s.index, s.remainingSec)
+        val p = SavedProgress(sessionId, clientSubmissionId, s.questions, s.answers, s.timeSpent, s.marked, s.index, s.remainingSec)
         viewModelScope.launch { c.study.saveProgress(progressKey, ApiJson.encodeToString(p)) }
     }
 
@@ -145,18 +155,16 @@ class TestRunnerViewModel(
         _state.value = s.copy(submitting = true, submitError = null)
         viewModelScope.launch {
             val req = SubmitRequest(
-                sessionId = sessionId,
-                sessionType = kind.name,
-                clientSubmissionId = clientSubmissionId,
-                responses = s.questions.map { q ->
-                    AnswerDto(q.questionId, s.answers[q.questionId], s.timeSpent[q.questionId] ?: 0)
-                },
+                sessionId = sessionId, sessionType = kind.name, clientSubmissionId = clientSubmissionId,
+                responses = s.questions.map { q -> AnswerDto(q.questionId, s.answers[q.questionId], s.timeSpent[q.questionId] ?: 0) },
             )
             c.study.submit(kind, req, s.questions)
                 .onSuccess { (res, offline) ->
                     ticker?.cancel()
                     c.study.clearProgress(progressKey)
-                    _state.value = RunnerState.Done(res, s.questions, offline)
+                    c.settings.markStudied(Reminders.todayKey())
+                    val withTime = if (res.totalTimeSec == 0) res.copy(totalTimeSec = s.totalElapsed) else res
+                    _state.value = RunnerState.Done(withTime, s.questions, offline)
                 }
                 .onFailure {
                     val cur = _state.value as? RunnerState.Running ?: return@onFailure
@@ -178,5 +186,4 @@ class TestRunnerViewModel(
                 .onFailure { onDone(it.appError.userMessage) }
         }
     }
-
 }

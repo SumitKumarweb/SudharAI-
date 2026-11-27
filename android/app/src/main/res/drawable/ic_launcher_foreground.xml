@@ -1,12 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Simple "S" + check mark glyph on the 108dp adaptive-icon canvas -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="7"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#00000000" android:strokeColor="#1F1B16" android:strokeWidth="8"
         android:strokeLineCap="round" android:strokeLineJoin="round"
         android:pathData="M66,38 C62,33 46,32 44,41 C42,50 66,50 64,62 C62,72 46,72 41,66" />
-    <path android:fillColor="#00000000" android:strokeColor="#5EEAD4" android:strokeWidth="6"
-        android:strokeLineCap="round" android:strokeLineJoin="round"
-        android:pathData="M58,72 L64,78 L76,64" />
+    <path android:fillColor="#00000000" android:strokeColor="#FFF8EC" android:strokeWidth="7"
+        android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M58,74 L65,81 L79,64" />
 </vector>

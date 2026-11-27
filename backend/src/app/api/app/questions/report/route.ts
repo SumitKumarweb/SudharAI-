@@ -28,5 +28,6 @@ export const POST = route(async (req) => {
   });
   if (!res.matchedCount) throw Errors.notFound("Question");
   await reports.insertOne({ userId: user.userId, questionId: b.questionId, reason: b.reason, comment, createdAt: new Date() });
+  await (await C.users()).updateOne({ userId: user.userId }, { $inc: { reportsFiled: 1 } });
   return json({ success: true, message: "Reported" });
 });

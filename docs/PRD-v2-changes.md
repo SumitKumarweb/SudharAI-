@@ -51,3 +51,13 @@ This file lists every fix made to the two original PRDs (App PRD and Admin Panel
 - Play Real-Time Developer Notifications (renewals, cancellations). Expiry currently comes from verify time; add an RTDN webhook before launch.
 - Backlog Recovery Planner (Phase 2), monthly CA PDFs.
 - The rate limiter is in-memory (fine for one Render instance; use Redis if you scale out).
+
+## v2.1 — UI redesign + engagement (Nov 2026)
+- New look: notebook-paper theme, ink buttons, marigold highlighter accent; System/Light/Dark theme in Settings (default follows the phone).
+- Animated splash and 4-step onboarding.
+- Dashboard: level/XP, streak week, study time vs target, daily challenge, mistake breakdown.
+- Gamification: +2 XP per attempt, +10 per correct, +50 for the daily challenge (3/5 correct in 3 min), +50 for the first diagnostic. Level L starts at 50·L·(L−1) XP.
+- Notifications inbox with server-generated items, plus local daily reminders (study time, streak at 21:00, morning inbox check).
+- Mock tests run in landscape with an overall countdown, section tabs, palette, and mark-for-review.
+- Doubts: Photo + Chat. Chat has its own quota (free 10/day, Pro 200/day), replays only the last 6 turns, and is refunded on AI failure.
+- Profile: badges, weekly study chart, subject accuracy.

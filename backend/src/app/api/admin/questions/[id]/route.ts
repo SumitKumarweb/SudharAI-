@@ -4,6 +4,7 @@ import { ApiError, Errors, body, json, route } from "@/lib/http";
 import { requireAdmin } from "@/lib/adminAuth";
 import { audit } from "@/lib/services";
 import { questionHash } from "@/lib/util";
+import { notify } from "@/lib/notify";
 
 const Patch = z.object({
   questionText: z.string().min(5).max(1500).optional(),
@@ -33,6 +34,11 @@ export const PATCH = route<{ id: string }>(async (req, ctx) => {
   const updated = await col.findOneAndUpdate({ questionId: id }, { $set: set }, { returnDocument: "after" });
   const changed = Object.keys(fields).filter((k) => JSON.stringify((before as Record<string, unknown>)[k]) !== JSON.stringify((fields as Record<string, unknown>)[k]));
   await audit(req, admin.adminId, "QUESTION_EDIT", id, { changed, resetReports: !!resetReports });
+  // Close the loop with everyone who reported this question (only when the reports are resolved).
+  if (resetReports && before.reportedCount > 0) {
+    const reporters = await (await C.reports()).distinct("userId", { questionId: id });
+    await Promise.all(reporters.slice(0, 500).map((u) => notify(u, "REPORT", "Aapki report fix ho gayi", `"${before.questionText.slice(0, 70)}…" — ${changed.length ? "question update kar diya gaya hai" : "check karke sahi paaya gaya"}. Thanks!`)));
+  }
   return json({
     success: true,
     message: b.isVerified ? "Question updated and verified successfully." : "Question updated.",

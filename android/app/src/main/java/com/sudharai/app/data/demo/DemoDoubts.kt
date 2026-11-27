@@ -74,3 +74,32 @@ object DemoDoubts {
             "Pehle jo value di hai use pehchano, phir usi value ko formula me jahan-jahan woh expression aata hai wahan rakh do. " +
             "Ek baar paper pe khud likh ke try karo, turant clear ho jayega."
 }
+
+/** Canned Hinglish mentor replies for chat in demo mode (real app: Gemini). */
+object DemoChat {
+    fun reply(raw: String, history: List<com.sudharai.app.data.remote.ChatTurnDto>): com.sudharai.app.data.remote.ChatReplyDto {
+        val x = raw.lowercase()
+        val askedSimilar = history.lastOrNull { it.role == "ai" }?.text?.contains("25% = 60") == true
+        fun r(text: String, steps: List<String> = emptyList()) = com.sudharai.app.data.remote.ChatReplyDto(text, steps)
+        return when {
+            askedSimilar && Regex("""\b(b|240)\b""").containsMatchIn(x) -> r("Sahi jawab! 25% = 1/4, toh 60 × 4 = 240. Ek aur try karein?")
+            askedSimilar && Regex("""\b(a|c|d|200|250|300)\b""").containsMatchIn(x) -> r("Close, par nahi. 25% matlab 1/4 — toh number = 60 × 4. Dobara socho!")
+            "step 2" in x -> r("Step 2 me bas itna hai: jahan (x + 1/x) likha hai wahan seedha 3 rakh do. 3³ = 27 aur 3 × 3 = 9. Baaki sirf simplify karna hai.")
+            listOf("percent", "%", "pratishat").any { it in x } -> r("Percentage ki 3 sabse kaam ki tricks:", listOf(
+                "Fractions yaad karo: 12.5% = 1/8, 16.66% = 1/6, 37.5% = 3/8",
+                "Successive change: a + b + ab/100 (20% up, 10% down = +8%)",
+                "A, B se x% zyada → B, A se x/(100+x) × 100 % kam",
+            ))
+            listOf("work", "kaam", "din", "days").any { it in x } -> r("Time & Work ka LCM method — fractions ki zaroorat hi nahi:", listOf(
+                "Total kaam = sabke din ka LCM maan lo (12 aur 24 → 24 units)",
+                "Efficiency = total ÷ apne din (A = 2/din, B = 1/din)",
+                "Saath me = 3/din, toh 24 ÷ 3 = 8 din",
+            ))
+            listOf("weak", "kamzor").any { it in x } -> r("Home screen pe 'Weak topics' dekho — wahi topics jahan aapki galti rate sabse zyada hai. Aaj ka challenge bhi usi topic pe hai, try karo!")
+            listOf("aasaan", "easy", "samajh", "simple").any { it in x } -> r("Ek example se: 100 rupaye 20% badhe → 120. Ab 120 ka 20% ghatao → 24 kam, bacha 96. Isliye '20% up phir 20% down' me hamesha 4% loss hota hai.")
+            listOf("similar", "practice", "question do").any { it in x } -> r("Ye try karo: Ek number ka 25% = 60 hai. Number kya hai?  (a) 200  (b) 240  (c) 250  (d) 300 — answer bhejo, main check karunga.")
+            listOf("trick", "short").any { it in x } -> r("Short trick: x + 1/x = N ho, toh x³ + 1/x³ = N³ − 3N. N = 3 → 27 − 9 = 18. Exam me 10 second ka kaam!")
+            else -> r("Achha sawaal! Thoda detail me likho — topic aur numbers ke saath — ya question ki photo bhej do, main 3 steps me samjha dunga. (Demo mode: real AI backend se aayega)")
+        }
+    }
+}

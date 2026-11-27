@@ -6,6 +6,8 @@ import { isPro, doubtLimit } from "./authGuard";
 import { currentQuota } from "./quota";
 import { id, istDateKey } from "./util";
 import type { AppConfigDoc, PaymentOrderDoc, QuestionDoc, UserDoc } from "./types";
+import { levelFor } from "./gamification";
+import { notify } from "./notify";
 
 // ---------------- App config ----------------
 
@@ -83,6 +85,8 @@ export async function userView(u: UserDoc) {
     diagnosticCompleted: u.diagnosticCompleted,
     streakDays: u.lastActiveDate && daysSince(u.lastActiveDate) <= 1 ? u.streakDays : 0,
     overallAccuracy: acc,
+    xp: u.xp ?? 0,
+    level: levelFor(u.xp ?? 0).level,
   };
 }
 
@@ -151,6 +155,8 @@ export const entitlementService = {
       { userId: opts.userId },
       { $set: { planTier: "PRO", proExpiresAt: opts.until, proGrantedBy: opts.source, updatedAt: now } },
     );
+    const till = opts.until.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+    void notify(opts.userId, "PRO", "Pro Pass active hai", `30 photo doubts/day, unlimited practice, saare mocks aur full analytics — ${till} tak.`);
     return { transactionId: txn };
   },
 

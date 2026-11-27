@@ -4,6 +4,9 @@ import { errorTag, summarize } from "./grading";
 import { callJson } from "./ai/gemini";
 import { TwinsOut, mocks as aiMocks, prompts } from "./ai/prompts";
 import { getConfig, questionView } from "./services";
+import { XP, challengeCleared, levelFor, levelTitle, xpFor } from "./gamification";
+import { notify } from "./notify";
+import { LIMITS } from "./env";
 import { id, istDateKey, questionHash, shuffle } from "./util";
 import type { AttemptDoc, ErrorTag, ExamCode, QuestionDoc, SessionType, UserDoc, WeakTopic } from "./types";
 
@@ -124,14 +127,16 @@ export interface SubmitInput {
  * updates weak topics / streak / accuracy. Idempotent on clientSubmissionId so the
  * app's offline re-sync can safely retry.
  */
-export async function gradeAndStore(user: UserDoc, input: SubmitInput, detailed: boolean) {
+export async function gradeAndStore(user: UserDoc, input: SubmitInput, detailed: boolean, extra: { bonusXp?: number; mockTitle?: string } = {}) {
   const sessions = await C.sessions();
   const attempts = await C.attempts();
   const questions = await C.questions();
 
   const offline = input.sessionId.startsWith("offline_");
+  let limitSec: number = LIMITS.CHALLENGE_SECONDS;
   if (!offline) {
     const sess = await sessions.findOne({ sessionId: input.sessionId, userId: user.userId });
+    if (sess?.durationSec) limitSec = sess.durationSec;
     if (!sess) throw Errors.badRequest("Unknown test session");
     if (sess.kind !== input.sessionType) throw Errors.badRequest("Session type mismatch");
     const allowed = new Set(sess.questionIds);
@@ -156,9 +161,17 @@ export async function gradeAndStore(user: UserDoc, input: SubmitInput, detailed:
   });
 
   const already = await attempts.countDocuments({ userId: user.userId, clientSubmissionId: input.clientSubmissionId });
+  const totalTimeSec = results.reduce((a, r) => a + r.timeTakenSec, 0);
+  const correctN = results.filter((r) => r.isCorrect).length;
+  const attemptedN = results.filter((r) => r.selectedIndex !== null).length;
+  const todayKey = istDateKey();
+  const cleared = input.sessionType === "CHALLENGE" && !offline &&
+    challengeCleared(correctN, totalTimeSec, limitSec + 5 /* network slack */, user.challengeDoneDate === todayKey);
+  let xpEarned = 0;
   if (!already && results.length) {
     const now = new Date();
     const dateKey = istDateKey(now);
+    xpEarned = xpFor(attemptedN, correctN) + (extra.bonusXp ?? 0) + (cleared ? XP.CHALLENGE : 0);
     const docs: AttemptDoc[] = results.map((r) => ({
       attemptId: id("att"), userId: user.userId, sessionId: input.sessionId, sessionType: input.sessionType,
       clientSubmissionId: input.clientSubmissionId, questionId: r.questionId, subject: r.q.subject, topic: r.q.topic,
@@ -172,7 +185,13 @@ export async function gradeAndStore(user: UserDoc, input: SubmitInput, detailed:
       if ((e as { code?: number }).code !== 11000) throw e;
     }
     if (!offline) await sessions.updateOne({ sessionId: input.sessionId }, { $set: { submittedAt: now } });
-    await refreshUserStats(user, dateKey, results.filter((r) => r.selectedIndex !== null).length, results.filter((r) => r.isCorrect).length);
+    await refreshUserStats(user, dateKey, attemptedN, correctN, xpEarned, cleared);
+    const before = levelFor(user.xp ?? 0).level, after = levelFor((user.xp ?? 0) + xpEarned).level;
+    if (after > before) void notify(user.userId, "SYSTEM", `Level up! Ab aap Level ${after} par ho`, `Keep going — ${levelTitle(after)} ban gaye.`);
+    if (input.sessionType === "MOCK") {
+      const sc = summarize(results.map((r) => ({ selected: r.selectedIndex, correct: r.correctIndex })));
+      void notify(user.userId, "RESULT", `${extra.mockTitle ?? "Mock test"} result ready`, `Score ${sc.score}/${sc.maxScore} · accuracy ${sc.accuracy}%. Mistakes dekh ke weak topics fix karo.`);
+    }
   }
 
   const s = summarize(results.map((r) => ({ selected: r.selectedIndex, correct: r.correctIndex })));
@@ -189,11 +208,14 @@ export async function gradeAndStore(user: UserDoc, input: SubmitInput, detailed:
       : { conceptGap: 0, calculationTrap: 0, timeTrap: 0, skipped: count("SKIPPED") },
     results: results.map(({ q: _q, ...r }) => (detailed ? r : { ...r, errorTag: r.isCorrect ? "NONE" : r.selectedIndex === null ? "SKIPPED" : "CONCEPT_GAP" })),
     detailedAnalytics: detailed,
+    xpEarned,
+    totalTimeSec,
+    challengeCompleted: cleared && !already,
   };
 }
 
 /** Recomputes weak topics from the last 300 attempts, plus streak and lifetime accuracy. */
-async function refreshUserStats(user: UserDoc, today: string, attemptedDelta: number, correctDelta: number) {
+async function refreshUserStats(user: UserDoc, today: string, attemptedDelta: number, correctDelta: number, xpDelta: number, challengeDone: boolean) {
   const attempts = await C.attempts();
   const recent = await attempts.find({ userId: user.userId, errorTag: { $ne: "SKIPPED" } }, {
     projection: { topic: 1, subject: 1, errorTag: 1 }, sort: { createdAt: -1 }, limit: 300,
@@ -221,9 +243,15 @@ async function refreshUserStats(user: UserDoc, today: string, attemptedDelta: nu
     streak = user.lastActiveDate === yesterday ? streak + 1 : 1;
   }
   await (await C.users()).updateOne({ userId: user.userId }, {
-    $set: { weakTopics, streakDays: streak, lastActiveDate: today, updatedAt: new Date() },
-    $inc: { "stats.attempted": attemptedDelta, "stats.correct": correctDelta },
+    $set: { weakTopics, streakDays: streak, lastActiveDate: today, updatedAt: new Date(), ...(challengeDone ? { challengeDoneDate: today } : {}) },
+    $max: { bestStreak: streak },
+    $inc: { "stats.attempted": attemptedDelta, "stats.correct": correctDelta, xp: xpDelta },
   });
+}
+
+/** Daily challenge: 5 questions from the top weak topic (or a default), fixed per IST day. */
+export function challengeTopic(user: Pick<UserDoc, "weakTopics">) {
+  return user.weakTopics?.[0]?.topic ?? "Percentage";
 }
 
 export async function diagnosticQuestions(user: UserDoc): Promise<QuestionDoc[]> {

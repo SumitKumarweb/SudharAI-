@@ -58,6 +58,12 @@ async function main() {
   await ix("admin_audit_logs", { action: 1 });
   await ix("question_reports", { userId: 1, questionId: 1 }, { unique: true });
   await ix("deletion_requests", { email: 1, status: 1 });
+  await ix("notifications", { notifId: 1 }, { unique: true });
+  await ix("notifications", { userId: 1, createdAt: -1 });
+  await ix("notifications", { createdAt: 1 }, { expireAfterSeconds: 45 * 86400 });
+  await ix("notification_reads", { userId: 1, notifId: 1 }, { unique: true });
+  await ix("notification_reads", { readAt: 1 }, { expireAfterSeconds: 45 * 86400 });
+  await ix("attempts", { userId: 1, sessionType: 1 });
   console.log("Done.");
 }
 

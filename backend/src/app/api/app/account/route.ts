@@ -17,6 +17,8 @@ export const DELETE = route(async (req) => {
     C.doubts().then((c) => c.deleteMany({ userId: uid })),
     C.sessions().then((c) => c.deleteMany({ userId: uid })),
     C.reports().then((c) => c.deleteMany({ userId: uid })),
+    C.notifications().then((c) => c.deleteMany({ userId: uid })),
+    C.notifReads().then((c) => c.deleteMany({ userId: uid })),
   ]);
   await (await C.users()).deleteOne({ userId: uid });
   return json({ success: true, message: "Account deleted" });

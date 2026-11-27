@@ -12,6 +12,12 @@ export const DoubtOut = z.object({
 });
 export type DoubtOut = z.infer<typeof DoubtOut>;
 
+export const ChatOut = z.object({
+  text: z.string().min(1).max(900),
+  steps: z.array(z.string().min(2).max(400)).max(5).default([]),
+});
+export type ChatOut = z.infer<typeof ChatOut>;
+
 export const EasierOut = z.object({ simplifiedExplanation: z.string().min(10).max(900) });
 
 const Mcq = z.object({
@@ -50,6 +56,22 @@ Return JSON: {"readable":bool,"extractedText":string,"steps":[s1,s2,s3],"shortTr
 - shortTrick: an exam shortcut if one exists, else null. Never invent data not in the question.`,
   doubtUser: (subject: string, ocrHint?: string | null) =>
     `Subject: ${subject}.${ocrHint ? ` On-device OCR (may have errors): """${ocrHint}"""` : ""} Solve the question in the image.`,
+
+  chatSystem: `You are SudharAI, a friendly SSC CGL/CHSL mentor chatting with a student. ${HINGLISH}
+- Answer only exam-prep topics (Quant, Reasoning, English, GA, study strategy). Politely refuse anything else in one line.
+- For a question to solve: put the working in "steps" (max 4 short steps, last step states the answer/option) and a one-line summary in "text".
+- For a concept / trick / strategy: 2-5 short sentences in "text", steps may hold a tiny worked example.
+- "Similar question do": give ONE new SSC-level MCQ with 4 options in "text" and keep its solution in steps.
+- Never invent facts for current affairs; say you are not sure instead. No markdown headings, no emojis spam.
+Return JSON: {"text": string, "steps": [string]}`,
+  chatUser: (history: { role: string; text: string }[], message: string | null, subject?: string | null, ocr?: string | null, weak?: string[]) =>
+    [
+      weak?.length ? `Student's weak topics: ${weak.slice(0, 4).join(", ")}.` : "",
+      subject ? `Subject: ${subject}.` : "",
+      history.length ? `Conversation so far:\n${history.map((h) => `${h.role === "user" ? "Student" : "Mentor"}: ${h.text}`).join("\n")}` : "",
+      ocr ? `Photo question (on-device OCR, may have errors): """${ocr}"""` : "",
+      message ? `Student: ${message}` : "Student sent a photo of a question. Solve it.",
+    ].filter(Boolean).join("\n\n"),
 
   easierSystem: `A student did not understand ONE step of a solution. ${HINGLISH}
 Explain only that step more simply, using a tiny example if useful, in 2-4 sentences.
@@ -90,6 +112,14 @@ export const mocks = {
       ],
       shortTrick: "[Mock AI] Real Gemini key lagane pe actual solution aayega",
     };
+  },
+  chat: (message: string | null, weak: string[]): ChatOut => {
+    const m = (message ?? "").toLowerCase();
+    if (!message) return { text: "[Mock AI] Photo wala question solve kiya:", steps: ["Concept pehchano", "Values rakh ke simplify karo", "Answer option se match karo"] };
+    if (m.includes("weak")) return { text: weak.length ? `[Mock AI] Abhi aapke weak topics: ${weak.slice(0, 3).join(", ")}. Roz 10-min fix inhi pe karo.` : "[Mock AI] Pehle diagnostic do, tab weak topics pata chalenge.", steps: [] };
+    if (m.includes("similar")) return { text: "[Mock AI] Ek number ka 25% = 60 hai. Number ka 80% kitna? (a) 180 (b) 192 (c) 200 (d) 240", steps: ["25% = 60 → 100% = 240", "80% of 240 = 192", "Answer: (b) 192"] };
+    if (m.includes("trick") || m.includes("percent")) return { text: "[Mock AI] Percentage trick: x% of y = y% of x. Jaise 8% of 50 = 50% of 8 = 4.", steps: [] };
+    return { text: `[Mock AI] "${message.slice(0, 80)}" — real Gemini key lagane pe proper jawab aayega.`, steps: [] };
   },
   easier: (step: string) => ({ simplifiedExplanation: `[Mock AI] Aasaan bhasha me: "${step}" — ek-ek value pehchano aur formula me rakh do.` }),
   twins: (src: { questionText: string; options: string[]; correctIndex: number }, count: number): TwinsOut => ({

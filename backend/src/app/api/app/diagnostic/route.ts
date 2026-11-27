@@ -6,6 +6,7 @@ import { isPro, requireUser } from "@/lib/authGuard";
 import { assertAppAvailable, getConfig } from "@/lib/services";
 import { createSession, diagnosticQuestions, gradeAndStore, viewsWithTargets } from "@/lib/study";
 import { SubmitBody } from "@/lib/schemas";
+import { XP } from "@/lib/gamification";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,7 @@ export const POST = route(async (req) => {
   rateLimit(req, "write", user.userId);
   const b = await body(req, SubmitBody);
   if (b.sessionType !== "DIAGNOSTIC") throw Errors.badRequest("sessionType must be DIAGNOSTIC");
-  const res = await gradeAndStore(user, b, true); // diagnostic always gets the full breakdown
+  const res = await gradeAndStore(user, b, true, { bonusXp: user.diagnosticCompleted ? 0 : XP.DIAGNOSTIC }); // diagnostic always gets the full breakdown
   await (await C.users()).updateOne({ userId: user.userId }, { $set: { diagnosticCompleted: true, diagnosticScore: res.score } });
   return json(res);
 });

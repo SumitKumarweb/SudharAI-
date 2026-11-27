@@ -7,6 +7,14 @@ import com.sudharai.app.core.ConnectivityObserver
 import com.sudharai.app.data.demo.FakeApiService
 import com.sudharai.app.data.local.AppDatabase
 import com.sudharai.app.data.local.SessionStore
+import com.sudharai.app.data.local.SettingsStore
+import com.sudharai.app.sync.Reminders
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import com.sudharai.app.data.remote.ApiService
 import com.sudharai.app.data.remote.NetworkFactory
 import com.sudharai.app.data.repo.AuthRepository
@@ -23,6 +31,7 @@ class AppContainer(context: Context) {
     val auth = AuthRepository(api, session, db.studyDao())
     val study = StudyRepository(api, db.studyDao(), context)
     val doubts = DoubtRepository(api)
+    val settings = SettingsStore(context)
     val billing by lazy { BillingManager(context, api, session) }
 }
 
@@ -33,5 +42,13 @@ class SudharApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        Reminders.createChannels(this)
+        // Keep reminder schedules in sync with the user's switches and chosen time.
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            container.settings.flow
+                .map { Triple(it.studyReminder, it.reminderHour * 60 + it.reminderMinute, it.streakReminder to it.caAlerts) }
+                .distinctUntilChanged()
+                .collect { Reminders.schedule(this@SudharApp, container.settings.current()) }
+        }
     }
 }

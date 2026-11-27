@@ -22,25 +22,29 @@ No `local.properties` setup is needed for demo mode.
 
 | # | Do this | Expect |
 |---|---|---|
-| 1 | Open app | "Preparing your study sheet..." then Login |
-| 2 | Tap **Continue (Demo Login)** | Onboarding |
-| 3 | Pick SSC CGL. Try **Notify Me** on Banking | Locked exams show a "Coming Soon" badge |
-| 4 | Pick a date and hours, then **Start 10-Min Diagnostic** | 15 questions, 10:00 countdown, per-question timer |
-| 5 | Answer a few, press back, choose **Save & Exit**, reopen the diagnostic from Home | Resumes where you left off (auto-save) |
-| 6 | Submit | Diagnosis Card: marks /30, accuracy, Concept/Calculation/Time Trap bars, weak topics, solutions |
-| 7 | Home | Days-to-exam, streak, Today's 10-Min Fix for your weakest topic, weakness strip, CA capsule (tap to expand Static GK) |
-| 8 | Do **Today's Fix** (10 Qs) | Free result shows a basic score plus a "Full error classification Pro me" upsell |
-| 9 | Start another drill | Blocked: "Pro Feature" (free = 10 practice Qs/day) → Upgrade goes to Profile |
-| 10 | **Practice → Mock Lab** | 2 free mocks, Full mock shows a PRO lock |
-| 11 | **Snap Doubt** → photo of a printed maths question (e.g. a train or % question) → crop | 3 Hinglish steps, **Explain Step Easier**, short trick, quota chip 1/3 |
-| 12 | Snap 3 more | 4th attempt: "Aaj ka limit khatam" + Upgrade |
-| 13 | Snap a photo with no text | "Photo padh nahi paye", quota **not** deducted |
-| 14 | **Profile → Pro Pass Monthly (Demo)** | Simulated purchase → "Pro Pass active!", 30 doubts/day, full analytics, Pro mock unlocked |
-| 15 | Any question → **Report Question** | Reason picker (Incorrect / Typo / Out of syllabus) → confirmation |
-| 16 | Profile → **Reset demo data** | Back to a fresh Free user, so you can test again |
-| 17 | Airplane mode during a practice test, then submit | Amber offline banner. Answers are graded locally and synced later. (Real-backend mode only; the demo backend never goes offline.) |
+| 1 | Open app | Animated splash (S + tick draw in, highlighter sweep), then Login |
+| 2 | Tap **Continue (Demo Login)** | 4-step animated onboarding |
+| 3 | Pick SSC CGL (try **Notify Me** on a locked exam), pick an exam date and daily hours, finish | Asks for notification permission, then the 10-min diagnostic |
+| 4 | Answer a few, press back, **Save & Exit**, reopen from Home | Resumes where you left off |
+| 5 | Submit the diagnostic | Result: ring, XP earned (+50 bonus), Concept/Calculation/Time Trap breakdown, confetti if ≥50% |
+| 6 | Home | Level + XP bar, streak week dots, study time vs target, **Daily Challenge**, Today's Fix, mistake breakdown, weak topics, CA capsule, bell with unread count |
+| 7 | Tap **Daily Challenge** | 5 Qs with a 3:00 countdown (pulses red under 1 min). 3+ correct in time → "+50 XP", card shows done |
+| 8 | Do **Today's Fix** (10 Qs) | Overall time shown in the timer chip; free result = basic score + Pro upsell |
+| 9 | Start another drill | "Pro Feature" (free = 10 practice Qs/day) |
+| 10 | **Practice → Mock** | Phone rotates to landscape: overall countdown, section tabs, question palette, Mark for review, Save & Next. Back to portrait after submit |
+| 11 | Bell icon → **Notifications** | Filters, unread dots, Mark all read. Tapping a result opens Practice |
+| 12 | **Doubts → Photo** → crop a printed question | 3 Hinglish steps, Explain step easier, short trick, quota chip. **Is question pe chat me poocho** opens Chat |
+| 13 | **Doubts → Chat** | Suggestion chips, typing dots, numbered steps; camera button sends a photo into the chat. Free = 10 msgs/day |
+| 14 | Photo with no text | "Photo padh nahi paye", quota not deducted |
+| 15 | **Profile** | Plan card, level, badges, weekly study chart, subject accuracy |
+| 16 | **Settings → Appearance** | System (default, follows phone) / Light / Dark switch instantly |
+| 17 | Settings → reminders | Study reminder time picker, streak reminder (21:00 if not studied), CA alerts |
+| 18 | Profile → **Pro Pass (Demo)** | "Pro Pass active" + a PRO notification, 30 doubts/day, unlimited chat |
+| 19 | Report a question | Reason picker → confirmation; unlocks the "Report hero" badge |
+| 20 | Settings → **Reset demo data** | Fresh free user again |
+| 21 | Airplane mode during practice (real backend only) | Amber offline banner; graded locally, synced later |
 
-Tip: on the emulator, drag an image with a printed question onto the emulator window to add it to the gallery, then use the Gallery option in the cropper.
+Tip: on the emulator, drag an image with a printed question onto the window to add it to the gallery, then use Gallery in the cropper.
 
 ## Switch to the real backend later
 
@@ -69,3 +73,6 @@ app/src/main/java/com/sudharai/app/
 ## Notes
 - **minSdk 26** (Android 8+), target 35. The release build uses R8 shrinking.
 - Not wired yet: FCM push notifications (needs `google-services.json`), Play Integrity, and SSL pin values (placeholders in `res/xml/network_security_config.xml`). These are for the production phase.
+
+## Fonts
+Bricolage Grotesque and Plus Jakarta Sans are bundled in `res/font/`. Both are licensed under the SIL Open Font License 1.1, which allows bundling in apps.

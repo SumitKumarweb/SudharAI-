@@ -1,25 +1,48 @@
 package com.sudharai.app.ui.doubt
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.canhub.cropper.CropImageContract
@@ -29,43 +52,64 @@ import com.canhub.cropper.CropImageView
 import com.sudharai.app.AppContainer
 import com.sudharai.app.core.ImageTools
 import com.sudharai.app.data.remote.AppError
+import com.sudharai.app.data.remote.ChatTurnDto
 import com.sudharai.app.data.remote.DoubtResponse
 import com.sudharai.app.data.remote.appError
 import com.sudharai.app.ui.components.*
-import com.sudharai.app.ui.theme.SColors
+import com.sudharai.app.ui.theme.AppTheme
+import com.sudharai.app.ui.theme.Brand
+import com.sudharai.app.ui.theme.Display
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 sealed interface DoubtState {
     data object Idle : DoubtState
     data class Processing(val stage: String) : DoubtState
-    data class Solved(
-        val res: DoubtResponse,
-        val easier: Map<Int, String> = emptyMap(),
-        val loadingStep: Int? = null,
-        val stepError: String? = null,
-    ) : DoubtState
+    data class Solved(val res: DoubtResponse, val easier: Map<Int, String> = emptyMap(), val loadingStep: Int? = null, val stepError: String? = null) : DoubtState
     data class Failed(val error: AppError) : DoubtState
 }
 
-val Subjects = listOf("Quantitative Aptitude", "Reasoning", "English", "General Awareness")
+data class ChatMsg(
+    val id: String = UUID.randomUUID().toString(),
+    val fromUser: Boolean,
+    val text: String = "",
+    val steps: List<String> = emptyList(),
+    val photo: Bitmap? = null,
+    val photoCaption: String? = null,
+    val failed: Boolean = false,
+)
 
-class SnapDoubtViewModel(private val c: AppContainer) : ViewModel() {
+enum class DoubtMode { PHOTO, CHAT }
+
+val Subjects = listOf("Quantitative Aptitude", "Reasoning", "English", "General Awareness")
+private val CHIPS_START = listOf("Percentage ki short trick?", "Time & Work kaise karu?", "Mera weak topic kya hai?", "Similar question do")
+private val CHIPS_FOLLOW = listOf("Aur aasaan karo", "Similar question do", "Short trick?")
+
+class DoubtsViewModel(private val c: AppContainer) : ViewModel() {
+    val mode = MutableStateFlow(DoubtMode.PHOTO)
     val state = MutableStateFlow<DoubtState>(DoubtState.Idle)
     val subject = MutableStateFlow(Subjects[0])
     val quota = MutableStateFlow<Pair<Int, Int>?>(null)
+
+    val chat = MutableStateFlow(listOf(ChatMsg(fromUser = false, text = "Namaste! Koi bhi doubt poocho — type karo ya question ki photo bhejo. Main Hinglish me step-by-step samjhaunga.")))
+    val typing = MutableStateFlow(false)
+    val chips = MutableStateFlow(CHIPS_START)
+    val chatQuota = MutableStateFlow<Pair<Int, Int>?>(null)
+    val chatError = MutableStateFlow<String?>(null)
 
     init {
         viewModelScope.launch { c.session.userFlow.collect { u -> u?.let { quota.value = it.doubtsUsedToday to it.dailyDoubtLimit } } }
     }
 
+    // ---- Photo mode ----
     fun solve(context: Context, uri: Uri) {
         viewModelScope.launch {
             state.value = DoubtState.Processing("Photo compress ho rahi hai...")
             val img = runCatching { ImageTools.prepare(context, uri) }.getOrElse {
                 state.value = DoubtState.Failed(AppError.Unreadable("Photo read nahi hui. Dobara try karo.")); return@launch
             }
-            state.value = DoubtState.Processing("Reading Question & Finding PYQ Pattern...")
+            state.value = DoubtState.Processing("Reading question & finding PYQ pattern...")
             val ocr = ImageTools.ocr(img.bitmap)
             img.bitmap.recycle()
             c.doubts.solve(img.base64DataUrl, ocr, subject.value)
@@ -84,156 +128,288 @@ class SnapDoubtViewModel(private val c: AppContainer) : ViewModel() {
         state.value = s.copy(loadingStep = step, stepError = null)
         viewModelScope.launch {
             c.doubts.explainEasier(s.res.doubtId, step)
-                .onSuccess { r ->
-                    val cur = state.value as? DoubtState.Solved ?: return@onSuccess
-                    state.value = cur.copy(easier = cur.easier + (step to r.simplifiedExplanation), loadingStep = null)
-                }
-                .onFailure {
-                    val cur = state.value as? DoubtState.Solved ?: return@onFailure
-                    state.value = cur.copy(loadingStep = null, stepError = it.appError.userMessage)
-                }
+                .onSuccess { r -> (state.value as? DoubtState.Solved)?.let { cur -> state.value = cur.copy(easier = cur.easier + (step to r.simplifiedExplanation), loadingStep = null) } }
+                .onFailure { e -> (state.value as? DoubtState.Solved)?.let { cur -> state.value = cur.copy(loadingStep = null, stepError = e.appError.userMessage) } }
         }
     }
 
     fun reset() { state.value = DoubtState.Idle }
+
+    /** Continue a solved photo doubt as a conversation. */
+    fun askInChat() {
+        val s = state.value as? DoubtState.Solved ?: return
+        mode.value = DoubtMode.CHAT
+        chat.value = chat.value + ChatMsg(fromUser = true, photoCaption = s.res.extractedText) +
+            ChatMsg(fromUser = false, text = "Ye wahi question hai jo aapne abhi solve karwaya. Kis step pe confusion hai — 1, 2 ya 3? Ya short trick chahiye?")
+        chips.value = listOf("Step 2 samajh nahi aaya", "Short trick?", "Similar question do")
+    }
+
+    // ---- Chat mode ----
+    private fun history(): List<ChatTurnDto> = chat.value.filter { !it.failed }.takeLast(6).map {
+        ChatTurnDto(if (it.fromUser) "user" else "ai", (it.text + (it.photoCaption?.let { p -> "\n[Photo question] $p" } ?: "") + it.steps.joinToString("\n", prefix = if (it.steps.isEmpty()) "" else "\n")).trim())
+    }
+
+    fun send(text: String) {
+        val msg = text.trim()
+        if (msg.isEmpty() || typing.value) return
+        val hist = history()
+        chat.value = chat.value + ChatMsg(fromUser = true, text = msg)
+        reply { c.doubts.chat(msg, hist) }
+    }
+
+    fun sendPhoto(context: Context, uri: Uri) {
+        if (typing.value) return
+        viewModelScope.launch {
+            val img = runCatching { ImageTools.prepare(context, uri) }.getOrElse { chatError.value = "Photo read nahi hui."; return@launch }
+            val ocr = ImageTools.ocr(img.bitmap)
+            val thumb = Bitmap.createScaledBitmap(img.bitmap, 440, (440f * img.bitmap.height / img.bitmap.width).toInt().coerceIn(120, 700), true)
+            if (thumb !== img.bitmap) img.bitmap.recycle()
+            val hist = history()
+            chat.value = chat.value + ChatMsg(fromUser = true, photo = thumb)
+            reply { c.doubts.chat(null, hist, img.base64DataUrl, ocr, subject.value) }
+        }
+    }
+
+    private fun reply(call: suspend () -> Result<com.sudharai.app.data.remote.ChatResponse>) {
+        typing.value = true; chatError.value = null
+        viewModelScope.launch {
+            call()
+                .onSuccess { r ->
+                    chat.value = chat.value + ChatMsg(fromUser = false, text = r.reply.text, steps = r.reply.steps)
+                    chatQuota.value = r.quota.used to r.quota.limit
+                    chips.value = CHIPS_FOLLOW
+                }
+                .onFailure { e ->
+                    chat.value = chat.value + ChatMsg(fromUser = false, text = e.appError.userMessage, failed = true)
+                }
+            typing.value = false
+        }
+    }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SnapDoubtScreen(vm: SnapDoubtViewModel, onUpgrade: () -> Unit) {
-    val ctx = LocalContext.current
-    val state by vm.state.collectAsState()
-    val subject by vm.subject.collectAsState()
+fun DoubtsScreen(vm: DoubtsViewModel, onUpgrade: () -> Unit) {
+    val c = AppTheme.colors
+    val mode by vm.mode.collectAsState()
     val quota by vm.quota.collectAsState()
-
-    val cropper = rememberLauncherForActivityResult(CropImageContract()) { result ->
-        if (result.isSuccessful) result.uriContent?.let { vm.solve(ctx, it) }
+    val chatQuota by vm.chatQuota.collectAsState()
+    Column(Modifier.fillMaxSize().background(c.bg)) {
+        Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Doubt Solver", style = MaterialTheme.typography.headlineSmall, color = c.text, modifier = Modifier.weight(1f))
+                if (mode == DoubtMode.PHOTO) quota?.let { (u, l) -> Pill("$u / $l photos aaj", if (u >= l) c.red else c.em, if (u >= l) c.redSoft else c.emSoft) }
+                else chatQuota?.let { (u, l) -> Pill(if (l >= 200) "Unlimited chat" else "${(l - u).coerceAtLeast(0)} msgs left", if (u >= l) c.red else c.em, if (u >= l) c.redSoft else c.emSoft) }
+            }
+            Segmented(listOf(DoubtMode.PHOTO to "Photo", DoubtMode.CHAT to "Chat"), mode, { vm.mode.value = it }, icons = listOf(Icons.Outlined.CameraAlt, Icons.Outlined.Forum))
+        }
+        if (mode == DoubtMode.PHOTO) PhotoMode(vm, onUpgrade) else ChatMode(vm)
     }
-    fun openCamera() {
-        cropper.launch(
+}
+
+@Composable
+private fun rememberCropper(onUri: (Uri) -> Unit): () -> Unit {
+    val launcher = rememberLauncherForActivityResult(CropImageContract()) { result -> if (result.isSuccessful) result.uriContent?.let(onUri) }
+    return {
+        launcher.launch(
             CropImageContractOptions(
                 uri = null,
                 cropImageOptions = CropImageOptions(
-                    imageSourceIncludeCamera = true,
-                    imageSourceIncludeGallery = true,
-                    guidelines = CropImageView.Guidelines.ON,
-                    activityTitle = "Sirf ek question crop karo",
-                    cropMenuCropButtonTitle = "Solve",
-                    outputRequestWidth = ImageTools.MAX_WIDTH,
-                    outputRequestHeight = ImageTools.MAX_WIDTH * 2,
+                    imageSourceIncludeCamera = true, imageSourceIncludeGallery = true,
+                    guidelines = CropImageView.Guidelines.ON, activityTitle = "Sirf ek question crop karo",
+                    cropMenuCropButtonTitle = "Solve", outputRequestWidth = ImageTools.MAX_WIDTH, outputRequestHeight = ImageTools.MAX_WIDTH * 2,
                     outputRequestSizeOptions = CropImageView.RequestSizeOptions.RESIZE_INSIDE,
                 ),
-            )
+            ),
         )
     }
+}
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Snap Doubt", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-            quota?.let { (used, limit) ->
-                Chip("$used/$limit aaj", if (used >= limit) SColors.Red else SColors.Emerald, if (used >= limit) SColors.RedSoft else SColors.EmeraldSoft)
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-
+@Composable
+private fun PhotoMode(vm: DoubtsViewModel, onUpgrade: () -> Unit) {
+    val c = AppTheme.colors
+    val ctx = LocalContext.current
+    val state by vm.state.collectAsState()
+    val subject by vm.subject.collectAsState()
+    val openCamera = rememberCropper { vm.solve(ctx, it) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         when (val s = state) {
             DoubtState.Idle -> {
-                Text("Subject", color = SColors.TextMuted)
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Subjects.forEach { sub ->
-                        FilterChip(
-                            selected = subject == sub, onClick = { vm.subject.value = sub },
-                            label = { Text(sub.split(' ').first()) },
-                        )
-                    }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Subjects.forEach { sub -> ChoiceChip(sub.split(' ').first(), subject == sub, { vm.subject.value = sub }) }
                 }
-                SheetCard(background = SColors.Card) {
-                    Box(
-                        Modifier.fillMaxWidth().height(180.dp)
-                            .background(SColors.Canvas, RoundedCornerShape(12.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Outlined.CameraAlt, null, tint = SColors.Blue, modifier = Modifier.size(48.dp))
-                            Spacer(Modifier.height(8.dp))
-                            Text("Question ki photo lo, phir sirf ek question crop karo", color = SColors.TextMuted)
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    PrimaryButton("Camera / Gallery", ::openCamera)
+                Box(Modifier.fillMaxWidth().height(280.dp).clip(RoundedCornerShape(22.dp)).background(Brand.Ink), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxWidth(.76f).fillMaxHeight(.64f).border(2.dp, Brand.Cream.copy(alpha = .5f), RoundedCornerShape(14.dp)))
+                    Text("Sirf ek question frame ke andar rakho", color = Brand.Cream, style = MaterialTheme.typography.bodyMedium)
                 }
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    "Tip: Saaf roshni me photo lo. Blurry photo pe quota deduct nahi hota.",
-                    color = SColors.TextMuted, style = MaterialTheme.typography.bodySmall,
-                )
+                PrimaryButton("Camera / Gallery", openCamera, icon = Icons.Outlined.CameraAlt)
+                Text("Blurry photo pe quota deduct nahi hota. Follow-up sawaal Chat me poocho.", style = MaterialTheme.typography.bodySmall, color = c.muted)
             }
             is DoubtState.Processing -> {
-                SheetCard {
-                    ScanningBar()
-                    Spacer(Modifier.height(12.dp))
-                    Text(s.stage, fontWeight = FontWeight.Medium)
+                val t = rememberInfiniteTransition(label = "scan")
+                val y by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "y")
+                BoxWithConstraints(Modifier.fillMaxWidth().height(280.dp).clip(RoundedCornerShape(22.dp)).background(Brand.Ink)) {
+                    Box(Modifier.fillMaxWidth().height(3.dp).offset(y = maxHeight * (.08f + .84f * y)).background(Brand.Marigold))
                 }
+                Text(s.stage, style = MaterialTheme.typography.titleSmall, color = c.text, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
             is DoubtState.Failed -> {
                 val quotaHit = s.error is AppError.QuotaExceeded
-                MessageState(
-                    title = if (quotaHit) "Aaj ka limit khatam" else "Solve nahi hua",
-                    body = s.error.userMessage,
-                    primary = if (quotaHit) "Upgrade to Pro Pass" to onUpgrade else "Try Again" to { vm.reset(); openCamera() },
-                    secondary = "Back" to { vm.reset() },
+                SheetCard(background = if (quotaHit) c.amSoft else c.redSoft, border = Color.Transparent) {
+                    Text(if (quotaHit) "Aaj ke photo doubts khatam" else "Solve nahi hua", style = MaterialTheme.typography.titleMedium, color = c.text)
+                    Text(s.error.userMessage, style = MaterialTheme.typography.bodyMedium, color = c.text)
+                    if (quotaHit) Text("Tab tak Chat me type karke poocho — wo alag limit hai.", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                }
+                if (quotaHit) PrimaryButton("Upgrade to Pro Pass", onUpgrade) else PrimaryButton("Try again", { vm.reset(); openCamera() })
+                SecondaryButton(if (quotaHit) "Chat me poocho" else "Back", { if (quotaHit) { vm.reset(); vm.mode.value = DoubtMode.CHAT } else vm.reset() }, Modifier.fillMaxWidth())
+            }
+            is DoubtState.Solved -> {
+                SheetCard(background = c.surf2, border = c.surf2) {
+                    Text("Question", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                    Text(s.res.extractedText, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = c.text)
+                    if (s.res.cacheHit) Text("Instant · pehle solve hua question", style = MaterialTheme.typography.bodySmall, color = c.em)
+                }
+                s.res.steps.forEachIndexed { i, step ->
+                    val n = i + 1
+                    SheetCard {
+                        Text("STEP $n", style = MaterialTheme.typography.labelSmall, color = c.hlText)
+                        Spacer(Modifier.height(6.dp))
+                        Text(step, style = MaterialTheme.typography.bodyMedium, color = c.text)
+                        Spacer(Modifier.height(10.dp))
+                        val easy = s.easier[n]
+                        if (easy != null) Text(easy, style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.fillMaxWidth().background(c.emSoft, RoundedCornerShape(12.dp)).padding(12.dp))
+                        else SecondaryButton(if (s.loadingStep == n) "Samjha rahe hain..." else "Explain step easier", { vm.explainEasier(n) }, enabled = s.loadingStep == null)
+                    }
+                }
+                s.stepError?.let { Text(it, color = c.red) }
+                s.res.shortTrick?.let {
+                    SheetCard(background = c.amSoft, border = c.amSoft) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.Lightbulb, null, tint = c.am); Spacer(Modifier.width(6.dp))
+                            Text("Short trick", style = MaterialTheme.typography.titleSmall, color = c.am)
+                        }
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = c.text)
+                    }
+                }
+                SecondaryButton("Is question pe chat me poocho", { vm.askInChat() }, Modifier.fillMaxWidth(), icon = Icons.Outlined.Forum)
+                PrimaryButton("Naya doubt", { vm.reset(); openCamera() })
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatMode(vm: DoubtsViewModel) {
+    val c = AppTheme.colors
+    val ctx = LocalContext.current
+    val msgs by vm.chat.collectAsState()
+    val typing by vm.typing.collectAsState()
+    val chips by vm.chips.collectAsState()
+    var input by rememberSaveable { mutableStateOf("") }
+    val list = rememberLazyListState()
+    val attachPhoto = rememberCropper { vm.sendPhoto(ctx, it) }
+    LaunchedEffect(msgs.size, typing) { list.animateScrollToItem((msgs.size + if (typing) 1 else 0).coerceAtLeast(1) - 1) }
+    fun send(t: String) { vm.send(t); input = "" }
+
+    Column(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(msgs, key = { it.id }) { m -> Bubble(m) }
+            if (typing) item(key = "typing") { TypingBubble() }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            chips.forEach { ch ->
+                Surface(onClick = { send(ch) }, enabled = !typing, shape = RoundedCornerShape(50), color = c.surf, border = BorderStroke(1.dp, c.border)) {
+                    Text(ch, style = MaterialTheme.typography.labelMedium, color = c.text, modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp))
+                }
+            }
+        }
+        HorizontalDivider(color = c.border)
+        Row(Modifier.fillMaxWidth().background(c.bg).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Surface(onClick = attachPhoto, enabled = !typing, shape = CircleShape, color = c.surf, border = BorderStroke(1.dp, c.border), modifier = Modifier.size(46.dp)) {
+                Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.CameraAlt, "Question ki photo bhejo", tint = c.text) }
+            }
+            Spacer(Modifier.width(8.dp))
+            OutlinedTextField(
+                value = input, onValueChange = { if (it.length <= 500) input = it },
+                placeholder = { Text("Doubt likho… Hinglish chalega", color = c.muted) },
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(24.dp), maxLines = 4,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { send(input) }),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = c.priBtn, unfocusedBorderColor = c.border, focusedContainerColor = c.surf, unfocusedContainerColor = c.surf,
+                    focusedTextColor = c.text, unfocusedTextColor = c.text, cursorColor = c.hlText,
+                ),
+            )
+            Spacer(Modifier.width(8.dp))
+            val canSend = input.isNotBlank() && !typing
+            Surface(onClick = { send(input) }, enabled = canSend, shape = CircleShape, color = if (canSend) c.priBtn else c.surf2, modifier = Modifier.size(46.dp)) {
+                Box(contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Outlined.Send, "Send", tint = if (canSend) c.onBtn else c.muted) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Avatar() {
+    Box(Modifier.size(30.dp).background(Brand.Marigold, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+        Text("S", fontFamily = Display, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = Brand.Ink)
+    }
+}
+
+@Composable
+private fun Bubble(m: ChatMsg) {
+    val c = AppTheme.colors
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m.fromUser) Arrangement.End else Arrangement.Start, verticalAlignment = Alignment.Bottom) {
+        if (!m.fromUser) { Avatar(); Spacer(Modifier.width(8.dp)) }
+        Column(Modifier.widthIn(max = 300.dp), horizontalAlignment = if (m.fromUser) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            m.photo?.let { bmp ->
+                Image(bmp.asImageBitmap(), "Question photo", Modifier.width(220.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, c.border, RoundedCornerShape(16.dp)), contentScale = ContentScale.FillWidth)
+            }
+            m.photoCaption?.let {
+                Column(Modifier.width(230.dp).clip(RoundedCornerShape(16.dp)).background(Brand.Ink).padding(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Image, null, tint = Brand.Marigold, modifier = Modifier.size(14.dp)); Spacer(Modifier.width(4.dp))
+                        Text("Photo question", fontSize = 11.sp, color = Brand.Marigold)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(it, fontSize = 12.sp, color = Brand.Cream, maxLines = 5)
+                }
+            }
+            if (m.text.isNotBlank()) {
+                Text(
+                    m.text, style = MaterialTheme.typography.bodyMedium,
+                    color = if (m.fromUser) c.onBtn else if (m.failed) c.red else c.text,
+                    modifier = Modifier
+                        .background(if (m.fromUser) c.priBtn else if (m.failed) c.redSoft else c.surf, if (m.fromUser) RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp) else RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp))
+                        .then(if (m.fromUser) Modifier else Modifier.border(1.dp, c.border, RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp)))
+                        .padding(horizontal = 13.dp, vertical = 10.dp),
                 )
             }
-            is DoubtState.Solved -> SolvedView(s, vm::explainEasier, onNew = { vm.reset(); openCamera() })
-        }
-    }
-}
-
-@Composable
-private fun SolvedView(s: DoubtState.Solved, onEasier: (Int) -> Unit, onNew: () -> Unit) {
-    SheetCard(background = SColors.Card) {
-        Text("Question", color = SColors.TextMuted, style = MaterialTheme.typography.bodySmall)
-        Text(s.res.extractedText, fontWeight = FontWeight.Medium)
-        if (s.res.cacheHit) Text("⚡ Instant (pehle solve hua question)", color = SColors.Emerald, style = MaterialTheme.typography.bodySmall)
-    }
-    Spacer(Modifier.height(12.dp))
-    s.res.steps.forEachIndexed { i, step ->
-        val n = i + 1
-        SheetCard(Modifier.padding(vertical = 5.dp)) {
-            Chip("Step $n", SColors.Blue, SColors.BlueSoft)
-            Spacer(Modifier.height(8.dp))
-            Text(step)
-            Spacer(Modifier.height(8.dp))
-            s.easier[n]?.let {
-                Text(it, modifier = Modifier.fillMaxWidth().background(SColors.EmeraldSoft, RoundedCornerShape(8.dp)).padding(10.dp))
-            } ?: SecondaryButton(
-                if (s.loadingStep == n) "Samjha rahe hain..." else "Explain Step Easier",
-                { onEasier(n) }, enabled = s.loadingStep == null,
-            )
-        }
-    }
-    s.stepError?.let { Text(it, color = SColors.Red) }
-    s.res.shortTrick?.let {
-        Spacer(Modifier.height(8.dp))
-        SheetCard(background = SColors.AmberSoft, border = SColors.AmberSoft) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Lightbulb, null, tint = SColors.Amber); Spacer(Modifier.width(6.dp))
-                Text("Short Trick", fontWeight = FontWeight.SemiBold)
+            if (m.steps.isNotEmpty()) {
+                Column(Modifier.background(c.surf, RoundedCornerShape(16.dp)).border(1.dp, c.border, RoundedCornerShape(16.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    m.steps.forEachIndexed { i, st ->
+                        Row {
+                            Box(Modifier.size(22.dp).background(c.priSoft, CircleShape), contentAlignment = Alignment.Center) { Text("${i + 1}", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = c.hlText) }
+                            Spacer(Modifier.width(10.dp))
+                            Text(st, style = MaterialTheme.typography.bodySmall, color = c.text)
+                        }
+                    }
+                }
             }
-            Text(it)
         }
     }
-    Spacer(Modifier.height(16.dp))
-    PrimaryButton("Naya Doubt", onNew)
 }
 
 @Composable
-private fun ScanningBar() {
-    val t = rememberInfiniteTransition(label = "scan")
-    val x by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Reverse), label = "x")
-    Box(Modifier.fillMaxWidth().height(120.dp).background(SColors.Card, RoundedCornerShape(10.dp))) {
-        Box(
-            Modifier.fillMaxWidth().height(3.dp).offset(y = (117 * x).dp).background(SColors.Blue)
-        )
+private fun TypingBubble() {
+    val c = AppTheme.colors
+    val t = rememberInfiniteTransition(label = "dots")
+    Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.semantics { contentDescription = "Mentor likh raha hai" }) {
+        Avatar(); Spacer(Modifier.width(8.dp))
+        Row(Modifier.background(c.surf, RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp)).border(1.dp, c.border, RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp)).padding(horizontal = 14.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            repeat(3) { i ->
+                val a by t.animateFloat(.3f, 1f, infiniteRepeatable(tween(500, delayMillis = i * 160), RepeatMode.Reverse), label = "d$i")
+                Box(Modifier.size(7.dp).alpha(a).background(c.muted, CircleShape))
+            }
+        }
     }
 }

@@ -1,6 +1,6 @@
 import { C } from "./db";
 import { doubtLimit } from "./authGuard";
-import { Errors } from "./http";
+import { ApiError, Errors } from "./http";
 import { istDateKey } from "./util";
 import type { UserDoc } from "./types";
 import { LIMITS } from "./env";
@@ -61,4 +61,35 @@ export async function reservePractice(user: UserDoc, wanted: number): Promise<nu
 export async function currentQuota(user: UserDoc) {
   const today = istDateKey();
   return { used: user.lastDoubtResetDate === today ? user.doubtsUsedToday : 0, limit: doubtLimit(user) };
+}
+
+export function chatLimit(user: Pick<UserDoc, "planTier" | "proExpiresAt">) {
+  return isPro(user) ? LIMITS.PRO_CHAT_PER_DAY : LIMITS.FREE_CHAT_PER_DAY;
+}
+
+/** Atomically reserves one doubt-chat message (separate, larger quota than photo doubts). */
+export async function reserveChat(user: Pick<UserDoc, "userId" | "planTier" | "proExpiresAt">) {
+  const users = await C.users();
+  const today = istDateKey();
+  const limit = chatLimit(user);
+  await users.updateOne(
+    { userId: user.userId, lastChatResetDate: { $ne: today } },
+    { $set: { chatUsedToday: 0, lastChatResetDate: today } },
+  );
+  const updated = await users.findOneAndUpdate(
+    { userId: user.userId, lastChatResetDate: today, chatUsedToday: { $lt: limit } },
+    { $inc: { chatUsedToday: 1 } },
+    { returnDocument: "after", projection: { chatUsedToday: 1 } },
+  );
+  if (!updated) throw new ApiError(429, "CHAT_LIMIT", isPro(user)
+    ? "Aaj ki chat limit poori ho gayi. Kal phir poocho!"
+    : `Aaj ke ${limit} free chat messages khatam. Pro Pass me ${LIMITS.PRO_CHAT_PER_DAY}/day milte hain.`);
+  return { used: updated.chatUsedToday ?? 1, limit };
+}
+
+export async function refundChat(userId: string) {
+  await (await C.users()).updateOne(
+    { userId, lastChatResetDate: istDateKey(), chatUsedToday: { $gt: 0 } },
+    { $inc: { chatUsedToday: -1 } },
+  );
 }

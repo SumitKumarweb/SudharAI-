@@ -3,7 +3,7 @@ import type { ObjectId } from "mongodb";
 export type ExamCode = "SSC_CGL" | "SSC_CHSL";
 export type PlanTier = "FREE" | "PRO";
 export type ErrorTag = "NONE" | "CONCEPT_GAP" | "CALCULATION_TRAP" | "TIME_TRAP" | "SKIPPED";
-export type SessionType = "DIAGNOSTIC" | "DAILY_FIX" | "WEAK_DRILL" | "MOCK";
+export type SessionType = "DIAGNOSTIC" | "DAILY_FIX" | "WEAK_DRILL" | "MOCK" | "CHALLENGE";
 
 export interface WeakTopic {
   subject?: string;
@@ -47,6 +47,14 @@ export interface UserDoc {
   streakDays: number;
   lastActiveDate?: string;
   stats: { attempted: number; correct: number };
+  /** Gamification (see lib/gamification.ts). Optional so older user docs keep working. */
+  xp?: number;
+  bestStreak?: number;
+  challengeDoneDate?: string | null; // IST date the daily challenge was cleared
+  reportsFiled?: number;
+  chatUsedToday?: number;
+  lastChatResetDate?: string;
+  notifsReadAllAt?: Date | null; // "mark all read" watermark
   fcmToken?: string | null;
   adminNotes?: string | null;
   createdAt: Date;
@@ -169,7 +177,7 @@ export interface DoubtDoc {
 export interface AiUsageLog {
   dateKey: string;
   userId?: string | null;
-  feature: "PHOTO_DOUBT" | "STEP_EASIER" | "PYQ_TWIN" | "CA_GEN" | "MOCK_GEN";
+  feature: "PHOTO_DOUBT" | "DOUBT_CHAT" | "STEP_EASIER" | "PYQ_TWIN" | "CA_GEN" | "MOCK_GEN";
   modelUsed: "PRIMARY_AI_MODEL" | "ESCALATION_AI_MODEL" | "CACHE";
   modelName?: string;
   cacheHit: boolean;
@@ -240,4 +248,22 @@ export interface ReportDoc {
   reason: "INCORRECT_ANSWER" | "TYPO_FORMATTING" | "OUT_OF_SYLLABUS";
   comment?: string | null;
   createdAt: Date;
+}
+
+export type NotificationType = "CA" | "STREAK" | "RESULT" | "EXAM" | "REPORT" | "PRO" | "SYSTEM";
+
+/** In-app inbox. userId null = broadcast to everyone (e.g. CA capsule published). */
+export interface NotificationDoc {
+  notifId: string;
+  userId: string | null;
+  type: NotificationType;
+  title: string;
+  body: string;
+  createdAt: Date;
+}
+
+export interface NotificationReadDoc {
+  userId: string;
+  notifId: string;
+  readAt: Date;
 }

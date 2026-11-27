@@ -5,8 +5,10 @@ import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.School
@@ -34,17 +36,18 @@ import com.sudharai.app.data.remote.UserDto
 import com.sudharai.app.data.repo.TestKind
 import com.sudharai.app.ui.auth.*
 import com.sudharai.app.ui.components.OfflineBanner
-import com.sudharai.app.ui.doubt.SnapDoubtScreen
-import com.sudharai.app.ui.doubt.SnapDoubtViewModel
+import com.sudharai.app.ui.doubt.DoubtsScreen
+import com.sudharai.app.ui.doubt.DoubtsViewModel
 import com.sudharai.app.ui.home.*
 import com.sudharai.app.ui.launch.LaunchScreen
 import com.sudharai.app.ui.launch.LaunchViewModel
 import com.sudharai.app.ui.launch.StartDestination
 import com.sudharai.app.ui.profile.ProfileScreen
 import com.sudharai.app.ui.profile.ProfileViewModel
+import com.sudharai.app.ui.profile.SettingsScreen
 import com.sudharai.app.ui.test.TestRunnerScreen
 import com.sudharai.app.ui.test.TestRunnerViewModel
-import com.sudharai.app.ui.theme.SColors
+import com.sudharai.app.ui.theme.AppTheme
 
 @Composable
 fun container(): AppContainer = (LocalContext.current.applicationContext as SudharApp).container
@@ -59,6 +62,8 @@ object Routes {
     const val LAUNCH = "launch"
     const val LOGIN = "login"
     const val ONBOARDING = "onboarding"
+    const val NOTIFICATIONS = "notifications"
+    const val SETTINGS = "settings"
     const val MAIN = "main?tab={tab}"
     fun main(tab: String = "home") = "main?tab=$tab"
     const val TEST = "test/{kind}?topic={topic}&mockId={mockId}&title={title}"
@@ -67,7 +72,7 @@ object Routes {
 }
 
 @Composable
-fun AppNav() {
+fun AppNav(modifier: Modifier = Modifier) {
     val nav = rememberNavController()
     val c = container()
     var loginNotice by remember { mutableStateOf<String?>(null) }
@@ -96,7 +101,7 @@ fun AppNav() {
         nav.navigate(dest) { popUpTo(0) { inclusive = true } }
     }
 
-    NavHost(nav, startDestination = Routes.LAUNCH) {
+    NavHost(nav, startDestination = Routes.LAUNCH, modifier = modifier) {
         composable(Routes.LAUNCH) {
             val vm = appViewModel { LaunchViewModel(it) }
             LaunchScreen(
@@ -121,7 +126,8 @@ fun AppNav() {
         }
         composable(Routes.ONBOARDING) {
             val vm = appViewModel { OnboardingViewModel(it, examOptions) }
-            OnboardingScreen(vm) { user -> afterAuth(user) }
+            val user by c.session.userFlow.collectAsState(initial = null)
+            OnboardingScreen(vm, user?.name?.substringBefore(' ').orEmpty()) { u -> afterAuth(u) }
         }
         composable(
             Routes.TEST,
@@ -148,6 +154,21 @@ fun AppNav() {
                 onUpgrade = { nav.navigate(Routes.main("profile")) { popUpTo(0) { inclusive = true } } },
             )
         }
+        composable(Routes.NOTIFICATIONS) {
+            NotificationsScreen(
+                appViewModel { NotificationsViewModel(it) },
+                onBack = { nav.popBackStack() },
+                onOpen = { n ->
+                    val tab = when (n.type) { "RESULT", "REPORT" -> "practice"; "PRO" -> "profile"; else -> "home" }
+                    nav.navigate(Routes.main(tab)) { popUpTo(0) { inclusive = true } }
+                },
+            )
+        }
+        composable(Routes.SETTINGS) {
+            SettingsScreen(appViewModel { ProfileViewModel(it) }, onBack = { nav.popBackStack() }) {
+                nav.navigate(Routes.LOGIN) { popUpTo(0) { inclusive = true } }
+            }
+        }
         composable(
             Routes.MAIN,
             arguments = listOf(navArgument("tab") { type = NavType.StringType; defaultValue = "home" }),
@@ -162,7 +183,7 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 private val tabs = listOf(
     Tab("home", "Home", Icons.Outlined.Home),
     Tab("practice", "Practice", Icons.Outlined.School),
-    Tab("doubt", "Snap Doubt", Icons.Outlined.CameraAlt),
+    Tab("doubt", "Doubts", Icons.Outlined.Forum),
     Tab("profile", "Profile", Icons.Outlined.Person),
 )
 
@@ -173,6 +194,7 @@ fun MainScaffold(rootNav: NavHostController, softUpdateUrl: String?, startTab: S
     val current = backStack?.destination?.route
     val ctx = LocalContext.current
     val online by container().connectivity.online.collectAsState(initial = true)
+    val colors = AppTheme.colors
 
     fun goTab(route: String) = tabNav.navigate(route) {
         popUpTo(tabNav.graph.findStartDestination().id) { saveState = true }
@@ -182,13 +204,18 @@ fun MainScaffold(rootNav: NavHostController, softUpdateUrl: String?, startTab: S
         rootNav.navigate(Routes.test(kind, topic, mockId, title))
 
     Scaffold(
-        containerColor = SColors.Canvas,
+        containerColor = colors.bg,
+        contentWindowInsets = WindowInsets(0),
         bottomBar = {
-            NavigationBar(containerColor = SColors.Canvas) {
+            NavigationBar(containerColor = colors.surf, tonalElevation = 0.dp, windowInsets = WindowInsets(0)) {
                 tabs.forEach { t ->
                     NavigationBarItem(
                         selected = current == t.route, onClick = { goTab(t.route) },
                         icon = { Icon(t.icon, t.label) }, label = { Text(t.label) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = colors.text, selectedTextColor = colors.text, indicatorColor = colors.priSoft,
+                            unselectedIconColor = colors.muted, unselectedTextColor = colors.muted,
+                        ),
                     )
                 }
             }
@@ -201,8 +228,13 @@ fun MainScaffold(rootNav: NavHostController, softUpdateUrl: String?, startTab: S
                     DashboardScreen(
                         vm = appViewModel { DashboardViewModel(it) },
                         onStartFix = { t -> startTest(TestKind.DAILY_FIX, t, title = "Today's 10-Min Fix") },
+                        onChallenge = { t -> startTest(TestKind.CHALLENGE, t, title = "Daily Challenge") },
                         onDrill = { t -> startTest(TestKind.WEAK_DRILL, t, title = "$t Drill") },
                         onDiagnostic = { startTest(TestKind.DIAGNOSTIC, title = "10-Min Diagnostic") },
+                        onMock = { goTab("practice") },
+                        onDoubts = { goTab("doubt") },
+                        onNotifications = { rootNav.navigate(Routes.NOTIFICATIONS) },
+                        onSettings = { rootNav.navigate(Routes.SETTINGS) },
                         softUpdateUrl = softUpdateUrl,
                         onOpenUpdate = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) },
                     )
@@ -210,21 +242,22 @@ fun MainScaffold(rootNav: NavHostController, softUpdateUrl: String?, startTab: S
                 composable("practice") {
                     PracticeScreen(
                         vm = appViewModel { PracticeViewModel(it) },
-                        onDrill = { t ->
-                            if (t == null) startTest(TestKind.DAILY_FIX, title = "Daily Fix")
-                            else startTest(TestKind.WEAK_DRILL, t, title = "$t Drill")
-                        },
+                        onDailyFix = { startTest(TestKind.DAILY_FIX, title = "Daily Fix") },
+                        onChallenge = { t -> startTest(TestKind.CHALLENGE, t, title = "Daily Challenge") },
+                        onDrill = { t -> startTest(TestKind.WEAK_DRILL, t, title = "$t Drill") },
                         onMock = { id, title -> startTest(TestKind.MOCK, mockId = id, title = title) },
                         onUpgrade = { goTab("profile") },
                     )
                 }
                 composable("doubt") {
-                    SnapDoubtScreen(appViewModel { SnapDoubtViewModel(it) }, onUpgrade = { goTab("profile") })
+                    DoubtsScreen(appViewModel { DoubtsViewModel(it) }, onUpgrade = { goTab("profile") })
                 }
                 composable("profile") {
-                    ProfileScreen(appViewModel { ProfileViewModel(it) }) {
-                        rootNav.navigate(Routes.LOGIN) { popUpTo(0) { inclusive = true } }
-                    }
+                    ProfileScreen(
+                        appViewModel { ProfileViewModel(it) },
+                        onSettings = { rootNav.navigate(Routes.SETTINGS) },
+                        onNotifications = { rootNav.navigate(Routes.NOTIFICATIONS) },
+                    ) { rootNav.navigate(Routes.LOGIN) { popUpTo(0) { inclusive = true } } }
                 }
             }
         }

@@ -63,6 +63,8 @@ data class UserDto(
     val diagnosticCompleted: Boolean = false,
     val streakDays: Int = 0,
     val overallAccuracy: Double? = null,
+    val xp: Int = 0,
+    val level: Int = 1,
 ) {
     val isPro: Boolean get() = planTier == "PRO"
 }
@@ -113,7 +115,7 @@ data class AnswerDto(
 @Serializable
 data class SubmitRequest(
     val sessionId: String,
-    val sessionType: String, // DIAGNOSTIC | DAILY_FIX | WEAK_DRILL | MOCK
+    val sessionType: String, // DIAGNOSTIC | DAILY_FIX | WEAK_DRILL | CHALLENGE | MOCK
     val clientSubmissionId: String, // idempotency for offline re-sync
     val responses: List<AnswerDto>,
 )
@@ -151,11 +153,14 @@ data class SubmitResponse(
     val errorBreakdown: ErrorBreakdownDto = ErrorBreakdownDto(),
     val results: List<QuestionResultDto> = emptyList(),
     val detailedAnalytics: Boolean = true, // false for FREE (basic score only)
+    val xpEarned: Int = 0,
+    val totalTimeSec: Int = 0,
+    val challengeCompleted: Boolean = false,
 )
 
 @Serializable
 data class PracticeRequest(
-    val mode: String, // DAILY_FIX | WEAK_DRILL
+    val mode: String, // DAILY_FIX | WEAK_DRILL | CHALLENGE
     val topic: String? = null,
     val count: Int = 10,
 )
@@ -204,18 +209,109 @@ data class CaItemDto(
 data class DailyTargetDto(val completed: Int, val total: Int)
 
 @Serializable
+data class MistakeShareDto(val conceptGap: Int = 0, val calculationTrap: Int = 0, val timeTrap: Int = 0) {
+    val total: Int get() = conceptGap + calculationTrap + timeTrap
+}
+
+@Serializable
+data class ChallengeDto(
+    val topic: String,
+    val title: String,
+    val subtitle: String,
+    val questionCount: Int = 5,
+    val timeLimitSec: Int = 180,
+    val rewardXp: Int = 50,
+    val done: Boolean = false,
+)
+
+@Serializable
+data class LevelDto(val level: Int = 1, val xp: Int = 0, val levelStartXp: Int = 0, val nextLevelXp: Int = 100) {
+    val progress: Float get() = if (nextLevelXp <= levelStartXp) 1f else ((xp - levelStartXp).toFloat() / (nextLevelXp - levelStartXp)).coerceIn(0f, 1f)
+}
+
+@Serializable
 data class DashboardDto(
     val greetingName: String,
     val targetExam: String? = null,
     val daysToExam: Int? = null,
     val streakDays: Int = 0,
+    val bestStreak: Int = 0,
+    val weekActive: List<Boolean> = emptyList(), // last 7 IST days, oldest first
     val dailyTarget: DailyTargetDto = DailyTargetDto(0, 10),
     val todayFixTopic: String? = null,
     val weakTopics: List<WeakTopicDto> = emptyList(),
     val caCapsuleDate: String? = null,
     val highYieldCA: List<CaItemDto> = emptyList(),
     val diagnosticCompleted: Boolean = false,
+    val level: LevelDto = LevelDto(),
+    val studySecToday: Int = 0,
+    val studyTargetSec: Int = 4 * 3600,
+    val weekStudySec: Int = 0,
+    val accuracy: Double? = null,
+    val solved: Int = 0,
+    val mistakeShare: MistakeShareDto = MistakeShareDto(),
+    val challenge: ChallengeDto? = null,
+    val unreadNotifications: Int = 0,
+    val doubtsLeft: Int = 0,
 )
+
+// ---------- Notifications ----------
+@Serializable
+data class NotificationDto(
+    val id: String,
+    val type: String, // CA | STREAK | RESULT | EXAM | REPORT | PRO | SYSTEM
+    val title: String,
+    val body: String,
+    val createdAt: String,
+    val read: Boolean = false,
+)
+
+@Serializable
+data class NotificationsResponse(val items: List<NotificationDto>, val unread: Int)
+
+@Serializable
+data class MarkReadRequest(val ids: List<String> = emptyList(), val all: Boolean = false)
+
+// ---------- Profile stats ----------
+@Serializable
+data class DayStudyDto(val label: String, val seconds: Int)
+
+@Serializable
+data class SubjectAccuracyDto(val subject: String, val accuracy: Double, val attempted: Int = 0)
+
+@Serializable
+data class BadgeDto(val id: String, val label: String, val icon: String, val unlocked: Boolean)
+
+@Serializable
+data class ProfileStatsDto(
+    val level: LevelDto = LevelDto(),
+    val accuracy: Double? = null,
+    val solved: Int = 0,
+    val totalStudySec: Int = 0,
+    val bestStreak: Int = 0,
+    val weekStudy: List<DayStudyDto> = emptyList(),
+    val subjectAccuracy: List<SubjectAccuracyDto> = emptyList(),
+    val badges: List<BadgeDto> = emptyList(),
+)
+
+// ---------- Doubt chat ----------
+@Serializable
+data class ChatTurnDto(val role: String, val text: String) // role: user | ai
+
+@Serializable
+data class ChatRequest(
+    val message: String? = null,
+    val history: List<ChatTurnDto> = emptyList(), // last few turns only, server caps it again
+    val imageBase64: String? = null,
+    val ocrText: String? = null,
+    val subject: String? = null,
+)
+
+@Serializable
+data class ChatReplyDto(val text: String, val steps: List<String> = emptyList())
+
+@Serializable
+data class ChatResponse(val reply: ChatReplyDto, val quota: QuotaDto, val xpAwarded: Int = 0)
 
 // ---------- Doubts ----------
 @Serializable

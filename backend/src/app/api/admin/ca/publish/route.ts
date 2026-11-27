@@ -4,6 +4,7 @@ import { body, json, route } from "@/lib/http";
 import { requireAdmin } from "@/lib/adminAuth";
 import { audit } from "@/lib/services";
 import { id } from "@/lib/util";
+import { notify } from "@/lib/notify";
 
 const Mcq = z.object({
   questionText: z.string().min(5).max(600),
@@ -33,12 +34,17 @@ export const POST = route(async (req) => {
   const b = await body(req, Body, 128 * 1024);
   const now = new Date();
   const items = b.items.map((i) => ({ ...i, id: i.id || id("ca", 5), sourceUrl: i.sourceUrl ?? null }));
+  const prev = await (await C.ca()).findOne({ dateKey: b.dateKey }, { projection: { status: 1 } });
   const res = await (await C.ca()).findOneAndUpdate(
     { dateKey: b.dateKey },
     { $set: { dateKey: b.dateKey, examType: "ALL", status: b.status, items, updatedAt: now, ...(b.status === "PUBLISHED" ? { publishedAt: now, publishedBy: admin.adminId } : {}) } },
     { upsert: true, returnDocument: "after" },
   );
   await audit(req, admin.adminId, b.status === "PUBLISHED" ? "CA_PUBLISH" : "CA_SAVE_DRAFT", b.dateKey, { items: items.length });
+  if (b.status === "PUBLISHED" && prev?.status !== "PUBLISHED") {
+    const top = items.find((i) => i.priority === "HIGH") ?? items[0];
+    await notify(null, "CA", `Aaj ka CA capsule ready (${items.filter((i) => i.priority !== "SKIP").length} high-yield)`, top.headlineHinglish);
+  }
   // Push: FCM is not configured yet (needs Firebase project). Kept explicit so the UI can say so.
   const pushed = false;
   return json({

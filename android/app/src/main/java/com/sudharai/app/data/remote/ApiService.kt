@@ -52,6 +52,18 @@ interface ApiService {
     @POST("api/app/doubts/explain-easier")
     suspend fun explainEasier(@Body body: ExplainEasierRequest): ExplainEasierResponse
 
+    @GET("api/app/notifications")
+    suspend fun notifications(): NotificationsResponse
+
+    @POST("api/app/notifications/read")
+    suspend fun markNotificationsRead(@Body body: MarkReadRequest): NotificationsResponse
+
+    @GET("api/app/profile/stats")
+    suspend fun profileStats(): ProfileStatsDto
+
+    @POST("api/app/doubts/chat")
+    suspend fun doubtChat(@Body body: ChatRequest): ChatResponse
+
     @POST("api/app/questions/report")
     suspend fun report(@Body body: ReportRequest): OkResponse
 

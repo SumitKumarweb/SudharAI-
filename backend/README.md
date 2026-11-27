@@ -50,11 +50,14 @@ Create a Web Service from this folder with build command `npm ci && npm run buil
 ```
 src/lib/
   authGuard.ts        JWT + refresh rotation, BLOCKED (403), single-device lock (409)
-  quota.ts            atomic doubt quota + free practice limit, lazy IST reset
+  quota.ts            atomic doubt + chat quotas, free practice limit, lazy IST reset
+  gamification.ts     XP, levels, badges, daily challenge rule (same as the app)
+  notify.ts           in-app inbox (personal + broadcast), read state
+  progress.ts         7-day study time / mistake share aggregations
   study.ts            cache-first practice + AI twins, server grading, weak topics, streak
   grading.ts          mistake classifier (same as the app's Grading.kt)
   ai/gemini.ts        JSON-mode calls, timeout, Zod validation, escalation, cost logging
-  ai/prompts.ts       doubt / explain-easier / PYQ twins / CA draft prompts and schemas
+  ai/prompts.ts       doubt / chat / explain-easier / PYQ twins / CA draft prompts and schemas
   services.ts         app_config, entitlementService (Play + admin), idempotency, audit
   playBilling.ts      Android Publisher verification and acknowledgement
   rateLimit.ts        tiered limits, 429 + Retry-After
@@ -63,4 +66,8 @@ src/app/api/admin/*   admin endpoints
 src/app/admin/*       admin UI
 scripts/              init-db, seed (+ seed-data.json)
 ```
+New app endpoints: `GET /api/app/notifications`, `POST /api/app/notifications/read`, `GET /api/app/profile/stats`, `POST /api/app/doubts/chat`, and `mode: "CHALLENGE"` on `/api/app/practice`. Run `npm run db:init` again after updating to create the notification indexes.
+
+Notifications are created automatically: CA capsule published (broadcast), mock result, level up, Pro granted, and reported question fixed (admin saves with "reset reports").
+
 See `../docs/PRD-v2-changes.md` for every change made to the original PRDs.

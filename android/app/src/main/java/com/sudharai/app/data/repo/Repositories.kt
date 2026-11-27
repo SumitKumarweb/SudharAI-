@@ -89,7 +89,7 @@ class AuthRepository(
     }
 }
 
-enum class TestKind { DIAGNOSTIC, DAILY_FIX, WEAK_DRILL, MOCK }
+enum class TestKind { DIAGNOSTIC, DAILY_FIX, WEAK_DRILL, CHALLENGE, MOCK }
 
 class StudyRepository(
     private val api: ApiService,
@@ -98,6 +98,9 @@ class StudyRepository(
 ) {
     suspend fun dashboard() = apiCall { api.dashboard() }
     suspend fun mocks() = apiCall { api.mocks() }
+    suspend fun profileStats() = apiCall { api.profileStats() }
+    suspend fun notifications() = apiCall { api.notifications() }
+    suspend fun markRead(ids: List<String>, all: Boolean = false) = apiCall { api.markNotificationsRead(MarkReadRequest(ids, all)) }
 
     /** Loads questions; practice falls back to offline cache when the network fails. */
     suspend fun load(kind: TestKind, topic: String?, mockId: String?): Result<QuestionsResponse> {
@@ -107,6 +110,7 @@ class StudyRepository(
                 TestKind.MOCK -> api.startMock(MockStartRequest(mockId ?: error("mockId missing")))
                 TestKind.DAILY_FIX, TestKind.WEAK_DRILL ->
                     api.practice(PracticeRequest(kind.name, topic, 10))
+                TestKind.CHALLENGE -> api.practice(PracticeRequest("CHALLENGE", topic, 5))
             }
         }
         remote.onSuccess { res ->
@@ -202,6 +206,9 @@ class StudyRepository(
 }
 
 class DoubtRepository(private val api: ApiService) {
+    suspend fun chat(message: String?, history: List<ChatTurnDto>, imageDataUrl: String? = null, ocrText: String? = null, subject: String? = null) =
+        apiCall { api.doubtChat(ChatRequest(message, history.takeLast(6), imageDataUrl, ocrText, subject)) }
+
     suspend fun solve(imageDataUrl: String, ocrText: String?, subject: String) =
         apiCall { api.doubt(DoubtRequest(imageDataUrl, ocrText, subject)) }
 
